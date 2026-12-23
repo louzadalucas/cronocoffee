@@ -1,10 +1,15 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import type { Avaliacao, DadosPreparo, Etapa, Receita } from './types';
 import { Avaliacoes } from './Avaliacoes';
 
 const PREPARACAO_MS = 3000;
-const INTERVALO_TICK_MS = 200;
+const INTERVALO_TICK_MS = 180;
 const MAX_IDADE_SNAPSHOT_MS = 2 * 60 * 60 * 1000; // 2 horas
+
+const CAMINHO_ONDA =
+  'M 0 0 Q 27.5 -5 55 0 T 110 0 T 165 0 T 220 0 T 275 0 T 330 0 T 385 0 T 440 0 L 440 240 L 0 240 Z';
+
+const MARCACAO_RELOGIO = Array.from({ length: 12 }, (_, i) => i * 30);
 
 type EstrategiaAjuste = 'moagem' | 'bypass' | 'manter';
 type FaseTimer = 'parado' | 'preparacao' | 'rodando' | 'pausado' | 'finalizado';
@@ -59,6 +64,36 @@ interface PreparoGuiadoProps {
   onAdicionarAvaliacao: (avaliacao: Avaliacao) => Promise<void> | void;
   onExcluirAvaliacao?: (avaliacaoId: string | number) => Promise<boolean>;
   onRegistrarPreparo?: (dados: DadosPreparo) => Promise<boolean>;
+}
+
+function IconeSom({ ativo }: { ativo: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      {!ativo && <line x1="3" y1="3" x2="21" y2="21" />}
+    </svg>
+  );
+}
+
+function IconeTela({ acesa }: { acesa: boolean }) {
+  return acesa ? (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <line x1="12" y1="2" x2="12" y2="5" />
+      <line x1="12" y1="19" x2="12" y2="22" />
+      <line x1="4.93" y1="4.93" x2="7.05" y2="7.05" />
+      <line x1="16.95" y1="16.95" x2="19.07" y2="19.07" />
+      <line x1="2" y1="12" x2="5" y2="12" />
+      <line x1="19" y1="12" x2="22" y2="12" />
+      <line x1="4.93" y1="19.07" x2="7.05" y2="16.95" />
+      <line x1="16.95" y1="7.05" x2="19.07" y2="4.93" />
+    </svg>
+  ) : (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+    </svg>
+  );
 }
 
 let audioCtxSingleton: AudioContext | null = null;
@@ -410,8 +445,382 @@ function inicializarEstado(receita: Receita) {
     restauradoDeSessao: true,
     avisoInicial: resolvido.finalizou
       ? 'Este preparo terminou enquanto você estava fora.'
-      : 'Preparo em andamento restaurado com o tempo sincronizado.',
+      : 'Preparo em andamento restaurado.',
   };
+}
+
+interface CronometroLiquidoProps {
+  fase: FaseTimer;
+  duracaoEtapaSeg: number;
+  decorridoMs: number;
+  restanteExibidoSeg: number;
+  segundosPrep: number;
+  tempoDespejoValido: number | null;
+  despejoContinuo: boolean;
+  emJanelaDeDespejo: boolean;
+  restanteDespejoSeg: number;
+}
+
+function CronometroLiquido({
+  fase,
+  duracaoEtapaSeg,
+  decorridoMs,
+  restanteExibidoSeg,
+  segundosPrep,
+  tempoDespejoValido,
+  despejoContinuo,
+  emJanelaDeDespejo,
+  restanteDespejoSeg,
+}: CronometroLiquidoProps) {
+  const baseId = useId().replace(/:/g, '');
+  const clipId = `${baseId}-clip`;
+  const hachuraDespejoId = `${baseId}-h-despejo`;
+  const hachuraExtracaoId = `${baseId}-h-extracao`;
+
+  const duracaoMs = duracaoEtapaSeg * 1000;
+  const progressoTotal =
+    fase === 'parado' || fase === 'preparacao' || duracaoMs <= 0
+      ? 0
+      : Math.max(0, Math.min(1, decorridoMs / duracaoMs));
+
+  const temDivisao =
+    tempoDespejoValido !== null && !despejoContinuo && duracaoEtapaSeg > 0;
+  const fracaoDespejo = temDivisao ? tempoDespejoValido / duracaoEtapaSeg : 0;
+
+  const yBase = 204;
+  const alturaLiquido = 188;
+  const linhaDivisaoY = yBase - fracaoDespejo * alturaLiquido;
+
+  const progressoDespejo = temDivisao
+    ? Math.min(1, progressoTotal / fracaoDespejo)
+    : 0;
+  const progressoExtracao =
+    temDivisao && progressoTotal > fracaoDespejo
+      ? Math.min(1, (progressoTotal - fracaoDespejo) / (1 - fracaoDespejo))
+      : 0;
+
+  const yDespejo = yBase - progressoDespejo * fracaoDespejo * alturaLiquido;
+  const yExtracao =
+    linhaDivisaoY - progressoExtracao * (1 - fracaoDespejo) * alturaLiquido;
+  const yUnico = yBase - progressoTotal * alturaLiquido;
+
+  const raioAnel = 102;
+  const circunferencia = 2 * Math.PI * raioAnel;
+  const progressoAnel =
+    fase === 'preparacao'
+      ? Math.max(0, Math.min(1, (4 - segundosPrep) / 3))
+      : progressoTotal;
+  const dashOffset = circunferencia * (1 - progressoAnel);
+
+  const corAnel =
+    fase === 'preparacao'
+      ? '#9c4a27'
+      : fase === 'parado'
+      ? '#d6ccbc'
+      : tempoDespejoValido !== null && emJanelaDeDespejo
+      ? '#395d70'
+      : '#9c4a27';
+
+  const classeOndaPausada = fase === 'rodando' ? '' : ' crono-onda-pausada';
+
+  let rotuloSuperior = 'PRONTO';
+  let corRotulo = '#82786c';
+  let subtitulo = '';
+
+  if (fase === 'preparacao') {
+    rotuloSuperior = 'PREPARE-SE';
+    corRotulo = '#9c4a27';
+    subtitulo = 'pegue a chaleira';
+  } else if (fase === 'pausado') {
+    rotuloSuperior = 'PAUSADO';
+    corRotulo = '#9c4a27';
+  } else if (fase === 'rodando') {
+    if (tempoDespejoValido !== null && emJanelaDeDespejo) {
+      rotuloSuperior = 'DESPEJE';
+      corRotulo = '#395d70';
+      subtitulo = despejoContinuo ? 'fluxo contínuo' : `faltam ${restanteDespejoSeg}s`;
+    } else if (temDivisao) {
+      rotuloSuperior = 'EXTRAÇÃO';
+      corRotulo = '#9c4a27';
+      subtitulo = 'pare de despejar';
+    } else {
+      rotuloSuperior = 'EXTRAÇÃO';
+      corRotulo = '#9c4a27';
+    }
+  } else if (despejoContinuo) {
+    subtitulo = 'despejo contínuo';
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '0.5rem 0 0.75rem' }}>
+      <div style={{ position: 'relative', width: '216px', height: '216px' }}>
+        <svg
+          width="216"
+          height="216"
+          viewBox="0 0 220 220"
+          role="img"
+          aria-label={
+            fase === 'preparacao'
+              ? `Preparando em ${segundosPrep} segundos`
+              : `${restanteExibidoSeg} segundos restantes`
+          }
+          style={{ display: 'block', overflow: 'visible' }}
+        >
+          <defs>
+            <clipPath id={clipId}>
+              <circle cx="110" cy="110" r="94" />
+            </clipPath>
+
+            <pattern
+              id={hachuraDespejoId}
+              width="7"
+              height="7"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(-42)"
+            >
+              <line x1="0" y1="0" x2="0" y2="7" stroke="#395d70" strokeWidth="1" strokeOpacity="0.24" />
+            </pattern>
+
+            <pattern
+              id={hachuraExtracaoId}
+              width="6"
+              height="6"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(42)"
+            >
+              <line x1="0" y1="0" x2="0" y2="6" stroke="#9c4a27" strokeWidth="1" strokeOpacity="0.25" />
+            </pattern>
+          </defs>
+
+          {/* Mostrador em marfim claro destacando sobre o papel */}
+          <circle cx="110" cy="110" r="94" fill="#f8f4eb" />
+
+          {/* Líquido subindo com textura de hachura */}
+          <g clipPath={`url(#${clipId})`}>
+            {temDivisao ? (
+              <>
+                {progressoExtracao > 0 && (
+                  <g
+                    style={{
+                      transform: `translateY(${yExtracao}px)`,
+                      transition: 'transform 0.2s linear',
+                    }}
+                  >
+                    <path
+                      d={CAMINHO_ONDA}
+                      fill="#dfc0a8"
+                      opacity="0.65"
+                      className={`crono-onda-fundo${classeOndaPausada}`}
+                    />
+                    <path
+                      d={CAMINHO_ONDA}
+                      fill="#e8d0bc"
+                      className={`crono-onda-frente${classeOndaPausada}`}
+                    />
+                    <path
+                      d={CAMINHO_ONDA}
+                      fill={`url(#${hachuraExtracaoId})`}
+                      className={`crono-onda-frente${classeOndaPausada}`}
+                    />
+                  </g>
+                )}
+
+                {progressoDespejo > 0 &&
+                  (progressoTotal < fracaoDespejo ? (
+                    <g
+                      style={{
+                        transform: `translateY(${yDespejo}px)`,
+                        transition: 'transform 0.2s linear',
+                      }}
+                    >
+                      <path
+                        d={CAMINHO_ONDA}
+                        fill="#b8cfd9"
+                        opacity="0.7"
+                        className={`crono-onda-fundo${classeOndaPausada}`}
+                      />
+                      <path
+                        d={CAMINHO_ONDA}
+                        fill="#cedfe7"
+                        className={`crono-onda-frente${classeOndaPausada}`}
+                      />
+                      <path
+                        d={CAMINHO_ONDA}
+                        fill={`url(#${hachuraDespejoId})`}
+                        className={`crono-onda-frente${classeOndaPausada}`}
+                      />
+                    </g>
+                  ) : (
+                    <>
+                      <rect x="0" y={linhaDivisaoY} width="220" height={220 - linhaDivisaoY} fill="#cedfe7" />
+                      <rect x="0" y={linhaDivisaoY} width="220" height={220 - linhaDivisaoY} fill={`url(#${hachuraDespejoId})`} />
+                    </>
+                  ))}
+
+                <line
+                  x1="14"
+                  y1={linhaDivisaoY}
+                  x2="206"
+                  y2={linhaDivisaoY}
+                  stroke="#395d70"
+                  strokeWidth="1.2"
+                  strokeDasharray="4 4"
+                  opacity="0.65"
+                />
+              </>
+            ) : (
+              progressoTotal > 0 && (
+                <g
+                  style={{
+                    transform: `translateY(${yUnico}px)`,
+                    transition: 'transform 0.2s linear',
+                  }}
+                >
+                  <path
+                    d={CAMINHO_ONDA}
+                    fill={despejoContinuo ? '#b8cfd9' : '#dfc0a8'}
+                    opacity="0.65"
+                    className={`crono-onda-fundo${classeOndaPausada}`}
+                  />
+                  <path
+                    d={CAMINHO_ONDA}
+                    fill={despejoContinuo ? '#cedfe7' : '#e8d0bc'}
+                    className={`crono-onda-frente${classeOndaPausada}`}
+                  />
+                  <path
+                    d={CAMINHO_ONDA}
+                    fill={`url(#${despejoContinuo ? hachuraDespejoId : hachuraExtracaoId})`}
+                    className={`crono-onda-frente${classeOndaPausada}`}
+                  />
+                </g>
+              )
+            )}
+          </g>
+
+          {/* 12 marcações de relógio (referência ao desenho da jarra) */}
+          <g>
+            {MARCACAO_RELOGIO.map((angulo) => {
+              const principal = angulo % 90 === 0;
+              return (
+                <line
+                  key={angulo}
+                  x1="110"
+                  y1={principal ? 18 : 20}
+                  x2="110"
+                  y2={25}
+                  stroke="#1d1a16"
+                  strokeWidth={principal ? 1.4 : 1}
+                  strokeOpacity={principal ? 0.36 : 0.18}
+                  strokeLinecap="round"
+                  transform={`rotate(${angulo} 110 110)`}
+                />
+              );
+            })}
+          </g>
+
+          {/* Contorno de nanquim */}
+          <circle cx="110" cy="110" r="94" fill="none" stroke="#1d1a16" strokeWidth="1.2" strokeOpacity="0.28" />
+
+          {/* Trilha e arco externo */}
+          <circle cx="110" cy="110" r={raioAnel} fill="none" stroke="#d6ccbc" strokeWidth="3" />
+          {(progressoAnel > 0 || fase === 'preparacao') && (
+            <circle
+              cx="110"
+              cy="110"
+              r={raioAnel}
+              fill="none"
+              stroke={corAnel}
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeDasharray={circunferencia}
+              strokeDashoffset={dashOffset}
+              transform="rotate(-90 110 110)"
+              style={{ transition: 'stroke-dashoffset 0.2s linear, stroke 0.25s ease' }}
+            />
+          )}
+        </svg>
+
+        {/* Texto central limpo */}
+        <div
+          style={{
+            position: 'absolute',
+            inset: '26px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+            textAlign: 'center',
+          }}
+        >
+          <span
+            style={{
+              fontSize: '0.66rem',
+              fontWeight: 700,
+              letterSpacing: '0.13em',
+              color: corRotulo,
+              marginBottom: '2px',
+              textShadow: '0 0 10px rgba(248, 244, 235, 0.96)',
+            }}
+          >
+            {rotuloSuperior}
+          </span>
+
+          <div
+            style={{
+              fontFamily: 'var(--fonte-mono)',
+              fontSize: fase === 'preparacao' ? '3.7rem' : '3.05rem',
+              fontWeight: 600,
+              lineHeight: 1.05,
+              color: fase === 'preparacao' ? 'var(--terracota)' : 'var(--nanquim)',
+              fontVariantNumeric: 'tabular-nums',
+              textShadow: '0 0 12px rgba(248, 244, 235, 0.98)',
+            }}
+          >
+            {fase === 'preparacao' ? segundosPrep : `${restanteExibidoSeg}s`}
+          </div>
+
+          {subtitulo && (
+            <span
+              style={{
+                fontSize: '0.72rem',
+                fontWeight: 500,
+                color: 'var(--nanquim-suave)',
+                marginTop: '4px',
+                textShadow: '0 0 8px rgba(248, 244, 235, 0.98)',
+              }}
+            >
+              {subtitulo}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Linha única de legenda (sem repetir dentro do círculo) */}
+      {temDivisao && fase !== 'preparacao' && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            gap: '14px',
+            marginTop: '0.45rem',
+            fontSize: '0.73rem',
+            color: 'var(--nanquim-suave)',
+            fontFamily: 'var(--fonte-mono)',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: 'var(--despejo)' }} />
+            despejo {tempoDespejoValido}s
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: 'var(--extracao)' }} />
+            extração {duracaoEtapaSeg - tempoDespejoValido}s
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function PreparoGuiado({
@@ -435,7 +844,9 @@ export function PreparoGuiado({
   const [cafeEscolhido, setCafeEscolhido] = useState(estadoInicial.cafeEscolhido);
   const [cafeInput, setCafeInput] = useState(String(estadoInicial.cafeEscolhido));
   const [estrategia, setEstrategia] = useState<EstrategiaAjuste>(estadoInicial.estrategia);
+  const [mostrarAjusteDose, setMostrarAjusteDose] = useState(false);
   const [mostrarInfoBypass, setMostrarInfoBypass] = useState(false);
+  const [menuAcoesAberto, setMenuAcoesAberto] = useState(false);
 
   const [fase, setFase] = useState<FaseTimer>(estadoInicial.fase);
   const [indiceEtapa, setIndiceEtapa] = useState(estadoInicial.indiceEtapa);
@@ -452,8 +863,12 @@ export function PreparoGuiado({
 
   const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
   const [excluindoReceita, setExcluindoReceita] = useState(false);
+  const [mostrarAvaliacoes, setMostrarAvaliacoes] = useState(false);
+  const [mostrarRemixes, setMostrarRemixes] = useState(false);
+  const [sinalAbrirFormAvaliacao, setSinalAbrirFormAvaliacao] = useState(0);
 
   const secaoAvaliacoesRef = useRef<HTMLDivElement>(null);
+  const menuAcoesRef = useRef<HTMLDivElement>(null);
   const wakeLockSentinelRef = useRef<WakeLockSentinelLike | null>(null);
   const ultimoBipeRef = useRef<string | null>(null);
 
@@ -471,7 +886,9 @@ export function PreparoGuiado({
 
   const indiceSeguro = Math.max(0, Math.min(indiceEtapa, Math.max(0, etapasAtivas.length - 1)));
   const etapaAtual = etapasAtivas[indiceSeguro];
+  const proximaEtapa = etapasAtivas[indiceSeguro + 1];
   const finalizado = fase === 'finalizado';
+  const emFocoTimer = fase === 'preparacao' || fase === 'rodando';
 
   const faseRef = useRef(fase);
   const indiceRef = useRef(indiceSeguro);
@@ -512,6 +929,17 @@ export function PreparoGuiado({
       limparSnapshot(receita.id);
     }
   }, [estadoInicial.fase, receita.id]);
+
+  useEffect(() => {
+    if (!menuAcoesAberto) return;
+    function aoClicarFora(e: MouseEvent) {
+      if (menuAcoesRef.current && !menuAcoesRef.current.contains(e.target as Node)) {
+        setMenuAcoesAberto(false);
+      }
+    }
+    document.addEventListener('mousedown', aoClicarFora);
+    return () => document.removeEventListener('mousedown', aoClicarFora);
+  }, [menuAcoesAberto]);
 
   function aplicarCafeEscolhido(valor: number) {
     const limitado = Math.max(5, Math.min(60, Math.round(valor)));
@@ -593,7 +1021,7 @@ export function PreparoGuiado({
             tocarSomFinalizado();
           }
           if (origem === 'retorno') {
-            setAvisoTimer('Tempo sincronizado — o preparo foi concluído enquanto a tela estava fora.');
+            setAvisoTimer('Tempo sincronizado — o preparo foi concluído.');
           }
         } else {
           if (res.fase === 'rodando' || res.fase === 'pausado') {
@@ -608,7 +1036,7 @@ export function PreparoGuiado({
             tocarBipe(980, 0.22, 0.17);
           }
           if (origem === 'retorno' && res.avancouEtapa) {
-            setAvisoTimer(`Tempo sincronizado após retorno — etapa ${res.indiceEtapa + 1} de ${etapas.length}.`);
+            setAvisoTimer(`Tempo sincronizado — etapa ${res.indiceEtapa + 1} de ${etapas.length}.`);
           }
         }
         return;
@@ -788,13 +1216,22 @@ export function PreparoGuiado({
   }, [fase, manterTelaAcesa]);
 
   const ehAutor = Boolean(usuarioId && receita.autorId && usuarioId === receita.autorId);
+  const temAcoesMenu = Boolean(
+    onAdaptarReceita || (ehAutor && onEditarReceita) || (ehAutor && onExcluirReceita)
+  );
   const avaliacoes = receita.avaliacoes ?? [];
   const mediaAvaliacoes =
     avaliacoes.length > 0
       ? (avaliacoes.reduce((soma, av) => soma + av.nota, 0) / avaliacoes.length).toFixed(1)
       : null;
 
+  const proporcaoTexto =
+    cafeEscolhido > 0
+      ? `1:${Number((aguaTotalCalculada / cafeEscolhido).toFixed(1))}`
+      : '';
+
   const aguaEtapaAtual = calcularAguaEtapa(etapaAtual, fatorDespejo);
+  const aguaProximaEtapa = calcularAguaEtapa(proximaEtapa, fatorDespejo);
   const aguaAcumulada = etapasAtivas
     .slice(0, indiceSeguro + 1)
     .reduce((soma, etapa) => soma + calcularAguaEtapa(etapa, fatorDespejo), 0);
@@ -822,8 +1259,6 @@ export function PreparoGuiado({
 
   const despejoContinuo =
     tempoDespejoValido !== null && tempoDespejoValido === duracaoEtapaSeg;
-  const fimDespejoNoTimerSeg =
-    tempoDespejoValido !== null ? duracaoEtapaSeg - tempoDespejoValido : 0;
   const emJanelaDeDespejo =
     tempoDespejoValido !== null && decorridoMs < tempoDespejoValido * 1000;
   const restanteDespejoSeg =
@@ -835,6 +1270,10 @@ export function PreparoGuiado({
     if (!etapaAtual) return;
     desbloquearAudio();
     setAvisoTimer('');
+    setMostrarAvaliacoes(false);
+    setMostrarRemixes(false);
+    setMostrarAjusteDose(false);
+    setMenuAcoesAberto(false);
 
     if (etapaAtual.duracaoSegundos <= 0) {
       avancarEtapa();
@@ -864,6 +1303,10 @@ export function PreparoGuiado({
     if (!etapaAtual) return;
     desbloquearAudio();
     setAvisoTimer('');
+    setMostrarAvaliacoes(false);
+    setMostrarRemixes(false);
+    setMostrarAjusteDose(false);
+    setMenuAcoesAberto(false);
 
     if (etapaAtual.duracaoSegundos <= 0) {
       avancarEtapa();
@@ -932,8 +1375,8 @@ export function PreparoGuiado({
     const proximoIndice = indiceSeguro + 1;
 
     if (proximoIndice < etapasAtivas.length) {
-      const proximaEtapa = etapasAtivas[proximoIndice];
-      const durMs = proximaEtapa.duracaoSegundos * 1000;
+      const proxima = etapasAtivas[proximoIndice];
+      const durMs = proxima.duracaoSegundos * 1000;
 
       if (faseRef.current === 'parado') {
         faseRef.current = 'parado';
@@ -947,7 +1390,7 @@ export function PreparoGuiado({
         return;
       }
 
-      if (proximaEtapa.duracaoSegundos > 0) {
+      if (proxima.duracaoSegundos > 0) {
         const fim = Date.now() + durMs;
 
         faseRef.current = 'rodando';
@@ -1035,8 +1478,14 @@ export function PreparoGuiado({
     setPreparoRegistrado(false);
   }
 
-  function irParaAvaliacoes() {
-    secaoAvaliacoesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function irParaAvaliacoes(abrirFormulario = false) {
+    setMostrarAvaliacoes(true);
+    if (abrirFormulario) {
+      setSinalAbrirFormAvaliacao((atual) => atual + 1);
+    }
+    window.setTimeout(() => {
+      secaoAvaliacoesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   }
 
   async function handleConfirmarExclusaoReceita() {
@@ -1054,107 +1503,230 @@ export function PreparoGuiado({
   }
 
   const segundosPrep = Math.max(1, Math.ceil(restanteMs / 1000));
-  const progressoSimplesPct =
-    duracaoEtapaMs > 0 ? Math.min(100, (decorridoMs / duracaoEtapaMs) * 100) : 0;
+  const tituloTelaAcesa = !manterTelaAcesa
+    ? 'Tela normal (clique para manter acesa no preparo)'
+    : wakeLockStatus === 'indisponivel'
+    ? 'Manter tela acesa indisponível neste navegador'
+    : wakeLockStatus === 'bloqueada'
+    ? 'Tela acesa bloqueada pelo sistema'
+    : wakeLockStatus === 'ativa'
+    ? 'Tela mantida acesa'
+    : 'Manter tela acesa durante o timer';
+
+  const telaAcesaOk =
+    manterTelaAcesa && wakeLockStatus !== 'indisponivel' && wakeLockStatus !== 'bloqueada';
+
+  const jaDespejou =
+    tempoDespejoValido !== null && fase !== 'parado' && !emJanelaDeDespejo;
 
   return (
     <div
       style={{
         textAlign: 'center',
-        colorScheme: 'light',
-        color: '#1f2937',
-        backgroundColor: '#ffffff',
-        border: '1px solid #e5e7eb',
-        borderRadius: '14px',
-        padding: '1rem',
-        boxSizing: 'border-box',
+        color: 'var(--nanquim)',
+        padding: '0.25rem 0 1.5rem',
       }}
     >
+      {/* BARRA SUPERIOR EM TRAÇO FINO */}
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: '8px',
-          flexWrap: 'wrap',
           marginBottom: '1rem',
         }}
       >
         <button
+          type="button"
           onClick={onVoltar}
           style={{
-            backgroundColor: '#ffffff',
-            color: '#1f2937',
-            border: '1px solid #cbd5e1',
-            borderRadius: '8px',
-            padding: '7px 12px',
+            background: 'none',
+            color: 'var(--nanquim-suave)',
+            border: 'none',
+            padding: '4px 2px',
             cursor: 'pointer',
-            fontSize: '0.9rem',
+            fontSize: '0.86rem',
+            fontWeight: 500,
           }}
         >
-          ← Voltar ao catálogo
+          ← Voltar
         </button>
 
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          {ehAutor && onEditarReceita && (
-            <button
-              onClick={onEditarReceita}
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #cbd5e1',
-                color: '#374151',
-                borderRadius: '8px',
-                padding: '7px 10px',
-                cursor: 'pointer',
-                fontSize: '0.82rem',
-              }}
-            >
-              Editar
-            </button>
-          )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <button
+            type="button"
+            aria-label={somAtivo ? 'Desativar som' : 'Ativar som'}
+            title={somAtivo ? 'Som ligado' : 'Som mudo'}
+            onClick={() => {
+              desbloquearAudio();
+              setSomAtivo((atual) => !atual);
+            }}
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              border: '1px solid transparent',
+              backgroundColor: 'transparent',
+              color: somAtivo ? 'var(--nanquim)' : 'var(--nanquim-sutil)',
+              opacity: somAtivo ? 1 : 0.55,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 0,
+            }}
+          >
+            <IconeSom ativo={somAtivo} />
+          </button>
 
-          {ehAutor && onExcluirReceita && (
-            <button
-              onClick={() => setConfirmandoExclusao((atual) => !atual)}
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #fecaca',
-                color: '#b91c1c',
-                borderRadius: '8px',
-                padding: '7px 10px',
-                cursor: 'pointer',
-                fontSize: '0.82rem',
-              }}
-            >
-              Excluir
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label={tituloTelaAcesa}
+            title={tituloTelaAcesa}
+            onClick={() => setManterTelaAcesa((atual) => !atual)}
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              border: '1px solid transparent',
+              backgroundColor: 'transparent',
+              color: telaAcesaOk ? 'var(--nanquim)' : 'var(--nanquim-sutil)',
+              opacity: telaAcesaOk ? 1 : 0.55,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 0,
+            }}
+          >
+            <IconeTela acesa={manterTelaAcesa} />
+          </button>
 
-          {onAdaptarReceita && (
-            <button
-              onClick={onAdaptarReceita}
-              style={{
-                backgroundColor: '#fef3c7',
-                border: '1px solid #d97706',
-                color: '#92400e',
-                borderRadius: '8px',
-                padding: '7px 12px',
-                cursor: 'pointer',
-                fontSize: '0.85rem',
-                fontWeight: 'bold',
-              }}
-            >
-              Adaptar (Remix)
-            </button>
+          {!emFocoTimer && temAcoesMenu && (
+            <div ref={menuAcoesRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                aria-label="Mais opções da receita"
+                aria-expanded={menuAcoesAberto}
+                onClick={() => setMenuAcoesAberto((atual) => !atual)}
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  border: menuAcoesAberto ? '1px solid var(--borda-forte)' : '1px solid transparent',
+                  backgroundColor: menuAcoesAberto ? 'var(--cartao)' : 'transparent',
+                  color: 'var(--nanquim)',
+                  cursor: 'pointer',
+                  fontSize: '1.1rem',
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: 0,
+                }}
+              >
+                ⋯
+              </button>
+
+              {menuAcoesAberto && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: '38px',
+                    minWidth: '165px',
+                    backgroundColor: 'var(--cartao)',
+                    border: '1px solid var(--borda-forte)',
+                    borderRadius: '10px',
+                    boxShadow: '0 8px 20px rgba(29, 26, 22, 0.09)',
+                    padding: '4px',
+                    zIndex: 20,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '2px',
+                    textAlign: 'left',
+                  }}
+                >
+                  {onAdaptarReceita && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuAcoesAberto(false);
+                        onAdaptarReceita();
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        borderRadius: '7px',
+                        padding: '8px 10px',
+                        textAlign: 'left',
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                        color: 'var(--terracota)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ↳ Adaptar (Remix)
+                    </button>
+                  )}
+
+                  {ehAutor && onEditarReceita && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuAcoesAberto(false);
+                        onEditarReceita();
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        borderRadius: '7px',
+                        padding: '8px 10px',
+                        textAlign: 'left',
+                        fontSize: '0.84rem',
+                        color: 'var(--nanquim)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Editar receita
+                    </button>
+                  )}
+
+                  {ehAutor && onExcluirReceita && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuAcoesAberto(false);
+                        setConfirmandoExclusao(true);
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        borderRadius: '7px',
+                        padding: '8px 10px',
+                        textAlign: 'left',
+                        fontSize: '0.84rem',
+                        color: 'var(--perigo)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Excluir receita
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
 
+      {/* CONFIRMAÇÃO DE EXCLUSÃO */}
       {confirmandoExclusao && ehAutor && onExcluirReceita && (
         <div
           style={{
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fca5a5',
+            backgroundColor: 'var(--perigo-fundo)',
+            border: '1px solid var(--perigo-borda)',
             borderRadius: '10px',
             padding: '10px 12px',
             marginBottom: '1rem',
@@ -1163,39 +1735,42 @@ export function PreparoGuiado({
             alignItems: 'center',
             gap: '8px',
             flexWrap: 'wrap',
-            fontSize: '0.84rem',
-            color: '#991b1b',
+            fontSize: '0.82rem',
+            color: 'var(--perigo)',
+            textAlign: 'left',
           }}
         >
-          <span>Tem certeza? Os preparos no diário serão mantidos como &quot;Receita removida&quot;.</span>
+          <span>Excluir esta receita? Os preparos do diário serão mantidos.</span>
           <div style={{ display: 'flex', gap: '6px' }}>
             <button
+              type="button"
               disabled={excluindoReceita}
               onClick={handleConfirmarExclusaoReceita}
               style={{
-                backgroundColor: '#dc2626',
+                backgroundColor: 'var(--perigo)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '6px',
-                padding: '5px 12px',
-                fontWeight: 'bold',
+                padding: '5px 10px',
+                fontWeight: 600,
                 cursor: excluindoReceita ? 'wait' : 'pointer',
-                fontSize: '0.8rem',
+                fontSize: '0.78rem',
               }}
             >
               {excluindoReceita ? 'Excluindo...' : 'Sim, excluir'}
             </button>
             <button
+              type="button"
               disabled={excluindoReceita}
               onClick={() => setConfirmandoExclusao(false)}
               style={{
-                backgroundColor: '#ffffff',
-                color: '#1f2937',
-                border: '1px solid #cbd5e1',
+                backgroundColor: 'var(--cartao)',
+                color: 'var(--nanquim)',
+                border: '1px solid var(--borda-forte)',
                 borderRadius: '6px',
                 padding: '5px 10px',
                 cursor: 'pointer',
-                fontSize: '0.8rem',
+                fontSize: '0.78rem',
               }}
             >
               Cancelar
@@ -1204,352 +1779,291 @@ export function PreparoGuiado({
         </div>
       )}
 
-      <h2 style={{ margin: '0 0 0.25rem 0', color: '#111827' }}>{receita.nome}</h2>
-      <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: '#4b5563' }}>
-        {receita.metodo}
-        {receita.temperaturaC != null && receita.temperaturaC > 0
-          ? ` • ${receita.temperaturaC}°C`
-          : ''}
-        {` • Moagem ${receita.moagem} • por ${receita.autor}`}
-        {receita.publica === false ? ' • Privada' : ''}
-      </p>
+      {/* CABEÇALHO EDITORIAL + DOSE SEM CAIXAS */}
+      <h2 style={{ margin: '0 0 0.25rem 0', fontSize: '1.6rem', fontWeight: 600 }}>
+        {receita.nome}
+      </h2>
 
-      {/* ATALHO PARA AVALIAÇÕES ANTES DO PREPARO */}
-      <div style={{ margin: '0 0 0.9rem 0', display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          onClick={irParaAvaliacoes}
+      {!emFocoTimer && (
+        <div style={{ marginBottom: '0.9rem' }}>
+          <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--nanquim-suave)' }}>
+            {receita.metodo}
+            {receita.temperaturaC != null && receita.temperaturaC > 0 ? ` · ${receita.temperaturaC}°C` : ''}
+            {` · ${receita.moagem} · ${receita.autor}`}
+            {receita.publica === false ? ' · Privada' : ''}
+          </p>
+
+          {!finalizado && (
+            <div
+              style={{
+                marginTop: '0.55rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                fontFamily: 'var(--fonte-mono)',
+                fontSize: '0.84rem',
+                color: 'var(--nanquim)',
+              }}
+            >
+              <span>
+                <strong>{cafeEscolhido}g</strong> → <strong style={{ color: 'var(--despejo)' }}>{aguaTotalCalculada}g</strong>
+                {proporcaoTexto && (
+                  <span style={{ color: 'var(--nanquim-sutil)', marginLeft: '5px', fontSize: '0.76rem' }}>
+                    ({proporcaoTexto})
+                  </span>
+                )}
+              </span>
+
+              {usarBypass && (
+                <span
+                  style={{
+                    fontSize: '0.7rem',
+                    fontFamily: 'var(--fonte-texto)',
+                    color: 'var(--despejo)',
+                    borderBottom: '1px dotted var(--despejo)',
+                  }}
+                >
+                  +{aguaBypass}g bypass
+                </span>
+              )}
+
+              {!emAndamento && (
+                <button
+                  type="button"
+                  onClick={() => setMostrarAjusteDose((atual) => !atual)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: '2px 4px',
+                    fontSize: '0.78rem',
+                    fontFamily: 'var(--fonte-texto)',
+                    fontWeight: 600,
+                    color: 'var(--terracota)',
+                    textDecoration: 'underline',
+                    textUnderlineOffset: '3px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {mostrarAjusteDose ? 'fechar' : 'ajustar'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {receita.receitaOrigemId && receitaOrigem && onAbrirReceita && (
+            <div>
+              <button
+                type="button"
+                onClick={() => onAbrirReceita(receitaOrigem.id)}
+                style={{
+                  marginTop: '4px',
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  fontSize: '0.74rem',
+                  color: 'var(--nanquim-sutil)',
+                  cursor: 'pointer',
+                }}
+              >
+                ↳ Adaptada de <strong>{receitaOrigem.nome}</strong>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* PAINEL DE AJUSTE DE DOSE (SÓ APARECE QUANDO ABERTO) */}
+      {!emFocoTimer && !finalizado && mostrarAjusteDose && !emAndamento && (
+        <div
           style={{
-            backgroundColor: '#fffbeb',
-            border: '1px solid #fde68a',
-            borderRadius: '16px',
-            padding: '5px 12px',
-            fontSize: '0.8rem',
-            color: '#92400e',
-            cursor: 'pointer',
+            backgroundColor: 'var(--cartao)',
+            border: '1px solid var(--borda)',
+            borderRadius: '10px',
+            padding: '0.85rem',
+            marginBottom: '1rem',
           }}
         >
-          {mediaAvaliacoes
-            ? `★ ${mediaAvaliacoes} (${avaliacoes.length}) • ver dicas antes de preparar ↓`
-            : 'Sem avaliações ainda • ir para avaliações ↓'}
-        </button>
-
-        {receita.receitaOrigemId &&
-          (receitaOrigem && onAbrirReceita ? (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px' }}>
             <button
               type="button"
-              onClick={() => onAbrirReceita(receitaOrigem.id)}
+              aria-label="Diminuir dose de café em 1g"
+              onClick={() => aplicarCafeEscolhido(cafeEscolhido - 1)}
               style={{
-                backgroundColor: '#fef3c7',
-                border: '1px solid #f59e0b',
-                borderRadius: '16px',
-                padding: '5px 12px',
-                fontSize: '0.8rem',
-                color: '#92400e',
+                width: '34px',
+                height: '34px',
+                borderRadius: '8px',
+                border: '1px solid var(--borda-forte)',
+                backgroundColor: 'var(--papel)',
+                color: 'var(--nanquim)',
+                fontSize: '1.1rem',
                 cursor: 'pointer',
               }}
             >
-              ↳ Adaptada de <strong>{receitaOrigem.nome}</strong> (por {receitaOrigem.autor})
+              −
             </button>
-          ) : (
-            <span
-              style={{
-                display: 'inline-block',
-                backgroundColor: '#f3f4f6',
-                borderRadius: '16px',
-                padding: '5px 12px',
-                fontSize: '0.8rem',
-                color: '#4b5563',
-              }}
-            >
-              ↳ Adaptada de outra receita da comunidade
-            </span>
-          ))}
-      </div>
 
-      {/* CALCULADORA DE PROPORÇÃO */}
-      <div
-        style={{
-          backgroundColor: '#f8fafc',
-          padding: '1rem',
-          borderRadius: '12px',
-          border: '1px solid #e2e8f0',
-          marginBottom: '1rem',
-          color: '#1f2937',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: '10px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <button
-            type="button"
-            disabled={emAndamento}
-            aria-label="Diminuir dose de café em 1g"
-            onClick={() => aplicarCafeEscolhido(cafeEscolhido - 1)}
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: '#ffffff',
-              color: '#111827',
-              fontSize: '1.25rem',
-              fontWeight: 700,
-              cursor: emAndamento ? 'not-allowed' : 'pointer',
-              opacity: emAndamento ? 0.45 : 1,
-            }}
-          >
-            -
-          </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
             <input
               type="text"
               inputMode="numeric"
               aria-label="Dose de café em gramas"
-              disabled={emAndamento}
               value={cafeInput}
               onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => handleCafeInputChange(e.target.value)}
               onBlur={handleCafeInputBlur}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.currentTarget.blur();
-                }
+                if (e.key === 'Enter') e.currentTarget.blur();
               }}
               style={{
-                width: '68px',
-                padding: '7px 8px',
-                fontSize: '1.2rem',
-                fontWeight: 700,
+                width: '66px',
+                padding: '5px',
+                fontFamily: 'var(--fonte-mono)',
+                fontSize: '1.05rem',
+                fontWeight: 600,
                 textAlign: 'center',
                 borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: emAndamento ? '#f1f5f9' : '#ffffff',
-                color: '#111827',
-                colorScheme: 'light',
-                boxSizing: 'border-box',
+                border: '1px solid var(--borda-forte)',
+                backgroundColor: 'var(--cartao)',
+                color: 'var(--nanquim)',
               }}
             />
-            <span style={{ fontSize: '0.95rem', color: '#374151' }}>g café</span>
-            <span style={{ margin: '0 4px', color: '#6b7280' }}>→</span>
-            <strong style={{ fontSize: '1.3rem', color: '#1d4ed8' }}>{aguaTotalCalculada}g</strong>
-            <span style={{ fontSize: '0.95rem', color: '#374151' }}>água</span>
+
+            <button
+              type="button"
+              aria-label="Aumentar dose de café em 1g"
+              onClick={() => aplicarCafeEscolhido(cafeEscolhido + 1)}
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '8px',
+                border: '1px solid var(--borda-forte)',
+                backgroundColor: 'var(--papel)',
+                color: 'var(--nanquim)',
+                fontSize: '1.1rem',
+                cursor: 'pointer',
+              }}
+            >
+              +
+            </button>
           </div>
 
-          <button
-            type="button"
-            disabled={emAndamento}
-            aria-label="Aumentar dose de café em 1g"
-            onClick={() => aplicarCafeEscolhido(cafeEscolhido + 1)}
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: '#ffffff',
-              color: '#111827',
-              fontSize: '1.25rem',
-              fontWeight: 700,
-              cursor: emAndamento ? 'not-allowed' : 'pointer',
-              opacity: emAndamento ? 0.45 : 1,
-            }}
-          >
-            +
-          </button>
-        </div>
-
-        {!emAndamento && (
-          <p style={{ fontSize: '0.75rem', color: '#6b7280', margin: '0.45rem 0 0 0' }}>
-            Ajuste entre 5g e 60g pelos botões ou digitando direto no campo.
-          </p>
-        )}
-
-        {emAndamento && (
-          <p style={{ fontSize: '0.76rem', color: '#6b7280', margin: '0.5rem 0 0 0' }}>
-            Dose e estratégia travadas enquanto o preparo está em andamento. Reinicie para alterar.
-          </p>
-        )}
-
-        {doseDiminuida && (
-          <p style={{ fontSize: '0.85rem', color: '#b45309', margin: '0.75rem 0 0 0' }}>
-            💡 Dose menor: afine levemente a moagem para a água não passar rápido demais.
-          </p>
-        )}
-
-        {doseAumentada && (
-          <div style={{ marginTop: '1rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0', textAlign: 'left' }}>
-            <p style={{ fontSize: '0.85rem', fontWeight: 'bold', margin: '0 0 0.5rem 0', color: '#374151' }}>
-              Dose aumentada! Como você prefere ajustar a extração?
+          {doseDiminuida && (
+            <p style={{ fontSize: '0.78rem', color: 'var(--terracota)', margin: '0.55rem 0 0 0' }}>
+              Dose menor: afine levemente a moagem.
             </p>
+          )}
 
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              <button
-                disabled={emAndamento}
-                onClick={() => setEstrategia('moagem')}
-                style={{
-                  flex: 1,
-                  minWidth: '100px',
-                  padding: '8px',
-                  fontSize: '0.8rem',
-                  cursor: emAndamento ? 'not-allowed' : 'pointer',
-                  opacity: emAndamento ? 0.65 : 1,
-                  borderRadius: '6px',
-                  border: estrategia === 'moagem' ? '2px solid #d97706' : '1px solid #cbd5e1',
-                  backgroundColor: estrategia === 'moagem' ? '#fef3c7' : '#ffffff',
-                  color: estrategia === 'moagem' ? '#92400e' : '#1f2937',
-                  fontWeight: estrategia === 'moagem' ? 'bold' : 'normal',
-                }}
-              >
-                Engrossar moagem
-              </button>
-
-              {!receitaJaTemBypass && (
+          {doseAumentada && (
+            <div style={{ marginTop: '0.7rem', textAlign: 'left' }}>
+              <p style={{ fontSize: '0.78rem', fontWeight: 600, margin: '0 0 0.4rem 0', color: 'var(--nanquim)' }}>
+                Ajuste para dose maior:
+              </p>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 <button
-                  disabled={emAndamento}
-                  onClick={() => setEstrategia('bypass')}
+                  type="button"
+                  onClick={() => setEstrategia('moagem')}
                   style={{
                     flex: 1,
-                    minWidth: '100px',
-                    padding: '8px',
-                    fontSize: '0.8rem',
-                    cursor: emAndamento ? 'not-allowed' : 'pointer',
-                    opacity: emAndamento ? 0.65 : 1,
+                    minWidth: '95px',
+                    padding: '6px',
+                    fontSize: '0.76rem',
+                    cursor: 'pointer',
                     borderRadius: '6px',
-                    border: estrategia === 'bypass' ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                    backgroundColor: estrategia === 'bypass' ? '#dbeafe' : '#ffffff',
-                    color: estrategia === 'bypass' ? '#1e3a8a' : '#1f2937',
-                    fontWeight: estrategia === 'bypass' ? 'bold' : 'normal',
+                    border: estrategia === 'moagem' ? '1.5px solid var(--terracota)' : '1px solid var(--borda-forte)',
+                    backgroundColor: estrategia === 'moagem' ? 'var(--terracota-fundo)' : 'var(--cartao)',
+                    color: estrategia === 'moagem' ? 'var(--terracota)' : 'var(--nanquim)',
+                    fontWeight: estrategia === 'moagem' ? 600 : 400,
                   }}
                 >
-                  Fazer Bypass (25%)
+                  Engrossar moagem
                 </button>
-              )}
 
-              <button
-                disabled={emAndamento}
-                onClick={() => setEstrategia('manter')}
-                style={{
-                  flex: 1,
-                  minWidth: '100px',
-                  padding: '8px',
-                  fontSize: '0.8rem',
-                  cursor: emAndamento ? 'not-allowed' : 'pointer',
-                  opacity: emAndamento ? 0.65 : 1,
-                  borderRadius: '6px',
-                  border: estrategia === 'manter' ? '2px solid #4b5563' : '1px solid #cbd5e1',
-                  backgroundColor: estrategia === 'manter' ? '#e5e7eb' : '#ffffff',
-                  color: '#1f2937',
-                  fontWeight: estrategia === 'manter' ? 'bold' : 'normal',
-                }}
-              >
-                Manter igual
-              </button>
-            </div>
+                {!receitaJaTemBypass && (
+                  <button
+                    type="button"
+                    onClick={() => setEstrategia('bypass')}
+                    style={{
+                      flex: 1,
+                      minWidth: '95px',
+                      padding: '6px',
+                      fontSize: '0.76rem',
+                      cursor: 'pointer',
+                      borderRadius: '6px',
+                      border: estrategia === 'bypass' ? '1.5px solid var(--despejo)' : '1px solid var(--borda-forte)',
+                      backgroundColor: estrategia === 'bypass' ? 'var(--despejo-fundo)' : 'var(--cartao)',
+                      color: estrategia === 'bypass' ? 'var(--despejo)' : 'var(--nanquim)',
+                      fontWeight: estrategia === 'bypass' ? 600 : 400,
+                    }}
+                  >
+                    Bypass (25%)
+                  </button>
+                )}
 
-            {receitaJaTemBypass && (
-              <p style={{ fontSize: '0.8rem', color: '#1d4ed8', margin: '0.5rem 0 0 0' }}>
-                ℹ️ Esta receita já possui etapa de Bypass — ela foi recalculada proporcionalmente.
-              </p>
-            )}
+                <button
+                  type="button"
+                  onClick={() => setEstrategia('manter')}
+                  style={{
+                    flex: 1,
+                    minWidth: '85px',
+                    padding: '6px',
+                    fontSize: '0.76rem',
+                    cursor: 'pointer',
+                    borderRadius: '6px',
+                    border: estrategia === 'manter' ? '1.5px solid var(--nanquim)' : '1px solid var(--borda-forte)',
+                    backgroundColor: estrategia === 'manter' ? 'var(--papel-escuro)' : 'var(--cartao)',
+                    color: 'var(--nanquim)',
+                    fontWeight: estrategia === 'manter' ? 600 : 400,
+                  }}
+                >
+                  Manter igual
+                </button>
+              </div>
 
-            <div style={{ marginTop: '0.5rem' }}>
-              <button
-                onClick={() => setMostrarInfoBypass(!mostrarInfoBypass)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#2563eb',
-                  fontSize: '0.8rem',
-                  cursor: 'pointer',
-                  padding: 0,
-                  textDecoration: 'underline',
-                }}
-              >
-                {mostrarInfoBypass ? 'Esconder explicação' : '(?) O que é bypass?'}
-              </button>
-
-              {mostrarInfoBypass && (
-                <p style={{ fontSize: '0.8rem', color: '#374151', backgroundColor: '#ffffff', padding: '8px', borderRadius: '6px', marginTop: '6px', border: '1px solid #e2e8f0' }}>
-                  <strong>Bypass</strong> é adicionar uma parte da água quente direto na jarra depois de passar o café. Quando você aumenta muito a dose sem engrossar a moagem, passar 75% pelo pó e completar 25% direto na jarra evita que o café fique amargo ou entupa o filtro.
+              {receitaJaTemBypass && (
+                <p style={{ fontSize: '0.75rem', color: 'var(--despejo)', margin: '0.45rem 0 0 0' }}>
+                  Esta receita já tem etapa de Bypass recalculada automaticamente.
                 </p>
               )}
+
+              <div style={{ marginTop: '0.4rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setMostrarInfoBypass((atual) => !atual)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--despejo)',
+                    fontSize: '0.75rem',
+                    cursor: 'pointer',
+                    padding: 0,
+                    textDecoration: 'underline',
+                  }}
+                >
+                  {mostrarInfoBypass ? 'Ocultar explicação' : 'O que é bypass?'}
+                </button>
+
+                {mostrarInfoBypass && (
+                  <p style={{ fontSize: '0.77rem', color: 'var(--nanquim-suave)', margin: '6px 0 0 0', lineHeight: 1.4 }}>
+                    <strong>Bypass</strong> é passar 75% da água pelo pó e completar os 25% restantes direto na jarra, evitando amargor ou entupimento em doses maiores.
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-
-      {/* CONTROLES DE APOIO DO PREPARO (SOM + TELA ACESA) */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: '8px',
-          flexWrap: 'wrap',
-          marginBottom: '0.9rem',
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            desbloquearAudio();
-            setSomAtivo((atual) => !atual);
-          }}
-          style={{
-            padding: '6px 12px',
-            borderRadius: '16px',
-            border: somAtivo ? '1px solid #d97706' : '1px solid #cbd5e1',
-            backgroundColor: somAtivo ? '#fffbeb' : '#f3f4f6',
-            color: somAtivo ? '#92400e' : '#4b5563',
-            fontSize: '0.8rem',
-            cursor: 'pointer',
-          }}
-        >
-          {somAtivo ? '🔔 Som ligado' : '🔕 Som mudo'}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setManterTelaAcesa((atual) => !atual)}
-          style={{
-            padding: '6px 12px',
-            borderRadius: '16px',
-            border: manterTelaAcesa ? '1px solid #16a34a' : '1px solid #cbd5e1',
-            backgroundColor: manterTelaAcesa ? '#f0fdf4' : '#f3f4f6',
-            color: manterTelaAcesa ? '#166534' : '#4b5563',
-            fontSize: '0.8rem',
-            cursor: 'pointer',
-          }}
-        >
-          {!manterTelaAcesa
-            ? '🌙 Tela normal'
-            : wakeLockStatus === 'indisponivel'
-            ? '⚠️ Tela acesa indisponível'
-            : wakeLockStatus === 'bloqueada'
-            ? '⚠️ Tela acesa bloqueada'
-            : wakeLockStatus === 'ativa'
-            ? '☀️ Tela mantida acesa'
-            : '☀️ Tela acesa no timer'}
-        </button>
-      </div>
+          )}
+        </div>
+      )}
 
       {/* AVISO DE RESTAURAÇÃO / SINCRONIZAÇÃO */}
       {avisoTimer && (
         <div
           style={{
-            backgroundColor: '#eff6ff',
-            border: '1px solid #93c5fd',
-            color: '#1e3a8a',
+            backgroundColor: 'var(--despejo-fundo)',
+            border: '1px solid var(--despejo-borda)',
+            color: 'var(--despejo)',
             borderRadius: '8px',
-            padding: '8px 12px',
-            fontSize: '0.82rem',
+            padding: '7px 10px',
+            fontSize: '0.78rem',
             marginBottom: '0.9rem',
             display: 'flex',
             justifyContent: 'space-between',
@@ -1564,76 +2078,74 @@ export function PreparoGuiado({
               type="button"
               onClick={reiniciar}
               style={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #93c5fd',
-                color: '#1d4ed8',
-                borderRadius: '6px',
-                padding: '4px 8px',
+                background: 'none',
+                border: 'none',
+                color: 'var(--despejo)',
+                textDecoration: 'underline',
                 fontSize: '0.75rem',
                 cursor: 'pointer',
               }}
             >
-              Descartar e reiniciar
+              Reiniciar
             </button>
           )}
         </div>
       )}
 
-      {/* GUIA VISUAL DAS ETAPAS */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px', margin: '1rem 0 1.25rem 0' }}>
+      {/* TRAÇO FINO DE PROGRESSO DAS ETAPAS */}
+      <div style={{ display: 'flex', gap: '5px', margin: '0.25rem 0 1.35rem 0' }}>
         {etapasAtivas.map((etapa, index) => {
           const concluida = finalizado || index < indiceSeguro;
           const atual = !finalizado && index === indiceSeguro;
 
           return (
-            <div key={etapa.id} style={{ flex: 1, textAlign: 'center', minWidth: 0 }}>
-              <div
-                style={{
-                  height: '8px',
-                  borderRadius: '4px',
-                  backgroundColor: concluida ? '#4caf50' : atual ? '#d97706' : '#e5e7eb',
-                  transition: 'background-color 0.3s',
-                }}
-              />
-              <span
-                style={{
-                  fontSize: '0.72rem',
-                  display: 'block',
-                  marginTop: '4px',
-                  fontWeight: atual ? 'bold' : 'normal',
-                  color: atual ? '#b45309' : concluida ? '#15803d' : '#6b7280',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {etapa.titulo.split(' ')[0]}
-              </span>
-            </div>
+            <div
+              key={etapa.id}
+              title={etapa.titulo}
+              style={{
+                flex: 1,
+                height: '3px',
+                borderRadius: '999px',
+                backgroundColor: concluida
+                  ? 'var(--nanquim)'
+                  : atual
+                  ? 'var(--terracota)'
+                  : 'var(--borda)',
+                transition: 'background-color 0.25s',
+              }}
+            />
           );
         })}
       </div>
 
+      {/* ÁREA PRINCIPAL — DIRETO NO PAPEL, SEM CAIXA PESADA */}
       {finalizado ? (
         <div
           style={{
-            marginTop: '1.5rem',
-            padding: '2rem 1.25rem',
-            border: '2px solid #4caf50',
-            borderRadius: '12px',
-            backgroundColor: '#f0fdf4',
-            color: '#14532d',
+            padding: '1.75rem 1rem',
+            borderTop: '1px solid var(--borda)',
+            borderBottom: '1px solid var(--borda)',
           }}
         >
-          <h2 style={{ color: '#14532d', marginTop: 0 }}>Café pronto! ☕✨</h2>
-          <p>
-            Extração de {cafeEscolhido}g / {aguaTotalCalculada}g concluída
-            {usarBypass ? ` (com ${aguaBypass}g de bypass)` : ''}.
+          <h2 style={{ color: 'var(--sucesso)', margin: '0 0 0.35rem 0', fontSize: '1.6rem' }}>
+            Café pronto
+          </h2>
+          <p
+            style={{
+              margin: '0 0 1.25rem 0',
+              fontSize: '0.88rem',
+              fontFamily: 'var(--fonte-mono)',
+              color: 'var(--nanquim-suave)',
+            }}
+          >
+            {cafeEscolhido}g café / {aguaTotalCalculada}g água
+            {usarBypass ? ` (+${aguaBypass}g bypass)` : ''}
           </p>
 
           {onRegistrarPreparo && (
-            <div style={{ marginBottom: '0.75rem' }}>
+            <div style={{ marginBottom: '0.8rem' }}>
               <button
+                type="button"
                 disabled={registrandoPreparo || preparoRegistrado}
                 onClick={async () => {
                   setRegistrandoPreparo(true);
@@ -1651,35 +2163,36 @@ export function PreparoGuiado({
                   }
                 }}
                 style={{
-                  padding: '10px 20px',
-                  fontSize: '0.95rem',
-                  borderRadius: '8px',
+                  padding: '10px 22px',
+                  fontSize: '0.9rem',
+                  borderRadius: '10px',
                   border: 'none',
-                  backgroundColor: preparoRegistrado ? '#16a34a' : '#d97706',
-                  color: '#ffffff',
-                  fontWeight: 'bold',
+                  backgroundColor: preparoRegistrado ? 'var(--sucesso)' : 'var(--nanquim)',
+                  color: 'var(--cartao)',
+                  fontWeight: 600,
                   cursor: registrandoPreparo || preparoRegistrado ? 'default' : 'pointer',
                 }}
               >
                 {preparoRegistrado
-                  ? '✓ Preparo registrado no diário'
+                  ? '✓ Registrado no diário'
                   : registrandoPreparo
                   ? 'Registrando...'
-                  : 'Registrar este preparo no meu diário'}
+                  : 'Registrar no meu diário'}
               </button>
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
             <button
+              type="button"
               onClick={reiniciar}
               style={{
-                padding: '10px 20px',
-                fontSize: '1rem',
+                padding: '8px 16px',
+                fontSize: '0.86rem',
                 borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#1f2937',
+                border: '1px solid var(--borda-forte)',
+                backgroundColor: 'transparent',
+                color: 'var(--nanquim)',
                 cursor: 'pointer',
               }}
             >
@@ -1687,435 +2200,285 @@ export function PreparoGuiado({
             </button>
             <button
               type="button"
-              onClick={irParaAvaliacoes}
+              onClick={() => irParaAvaliacoes(true)}
               style={{
-                padding: '10px 18px',
-                fontSize: '0.95rem',
+                padding: '8px 14px',
+                fontSize: '0.86rem',
                 cursor: 'pointer',
-                backgroundColor: '#fffbeb',
-                border: '1px solid #f59e0b',
+                backgroundColor: 'transparent',
+                border: '1px solid var(--terracota-borda)',
                 borderRadius: '8px',
-                color: '#92400e',
+                color: 'var(--terracota)',
+                fontWeight: 600,
               }}
             >
-              Avaliar esta xícara ↓
-            </button>
-          </div>
-        </div>
-      ) : fase === 'preparacao' && etapaAtual ? (
-        <div
-          style={{
-            marginTop: '0.75rem',
-            padding: '2rem 1.25rem',
-            border: '2px solid #f59e0b',
-            backgroundColor: '#fffbeb',
-            borderRadius: '12px',
-            color: '#78350f',
-          }}
-        >
-          <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#b45309', textTransform: 'uppercase' }}>
-            Prepare-se
-          </span>
-
-          <div style={{ fontSize: '4.5rem', fontWeight: 'bold', color: '#d97706', margin: '0.4rem 0', lineHeight: 1.1 }}>
-            {segundosPrep}
-          </div>
-
-          <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem', color: '#78350f' }}>
-            Zere a balança, posicione o filtro e pegue a chaleira.
-          </p>
-
-          <p style={{ margin: '0 0 1.25rem 0', fontSize: '0.85rem', color: '#92400e' }}>
-            A seguir: <strong>{etapaAtual.titulo}</strong>
-            {aguaEtapaAtual > 0 ? ` (+${aguaEtapaAtual}g` : ''}
-            {aguaEtapaAtual > 0 && tempoDespejoValido !== null
-              ? ` nos primeiros ${tempoDespejoValido}s)`
-              : aguaEtapaAtual > 0
-              ? ')'
-              : ''}
-          </p>
-
-          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={comecarJaSemEspera}
-              style={{
-                padding: '10px 20px',
-                fontSize: '0.95rem',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: '#d97706',
-                color: '#ffffff',
-                fontWeight: 'bold',
-                cursor: 'pointer',
-              }}
-            >
-              Começar já →
-            </button>
-            <button
-              type="button"
-              onClick={reiniciar}
-              style={{
-                padding: '10px 18px',
-                fontSize: '0.95rem',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#1f2937',
-                cursor: 'pointer',
-              }}
-            >
-              Cancelar
+              Avaliar xícara ↓
             </button>
           </div>
         </div>
       ) : etapaAtual ? (
-        <div
-          style={{
-            marginTop: '0.75rem',
-            padding: '1.75rem 1.25rem',
-            border: '1px solid #cbd5e1',
-            borderRadius: '12px',
-            backgroundColor: '#ffffff',
-            color: '#1f2937',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.9rem', color: '#4b5563' }}>
-              Etapa {indiceSeguro + 1} de {etapasAtivas.length}
-            </span>
-            {fase === 'pausado' && emAndamento && duracaoEtapaSeg > 0 && (
-              <span
-                style={{
-                  fontSize: '0.72rem',
-                  fontWeight: 'bold',
-                  color: '#92400e',
-                  backgroundColor: '#fef3c7',
-                  padding: '2px 8px',
-                  borderRadius: '10px',
-                }}
-              >
-                PAUSADO
-              </span>
-            )}
-          </div>
+        <div>
+          <span
+            style={{
+              fontFamily: 'var(--fonte-mono)',
+              fontSize: '0.7rem',
+              fontWeight: 600,
+              color: 'var(--nanquim-sutil)',
+              letterSpacing: '0.1em',
+            }}
+          >
+            ETAPA {indiceSeguro + 1} / {etapasAtivas.length}
+          </span>
 
-          <h2 style={{ margin: '0.45rem 0', color: '#111827' }}>{etapaAtual.titulo}</h2>
-          <p style={{ fontSize: '1.02rem', minHeight: '2.2rem', color: '#374151', margin: '0.25rem 0 0.75rem 0' }}>
+          <h3 style={{ margin: '0.2rem 0 0.35rem 0', fontSize: '1.35rem', fontWeight: 600 }}>
+            {etapaAtual.titulo}
+          </h3>
+
+          <p
+            style={{
+              margin: '0 auto 1rem',
+              maxWidth: '410px',
+              fontSize: '0.9rem',
+              color: 'var(--nanquim-suave)',
+              lineHeight: 1.45,
+            }}
+          >
             {etapaAtual.instrucao}
           </p>
 
-          {/* BANNER DA JANELA DE DESPEJO */}
-          {tempoDespejoValido !== null ? (
+          {/* LEITURA LIMPA DE BALANÇA (SEM CAIXAS COLORIDAS) */}
+          {aguaEtapaAtual > 0 && (
             <div
               style={{
-                margin: '0.75rem 0',
-                padding: '10px 12px',
-                borderRadius: '10px',
-                backgroundColor:
-                  fase === 'parado'
-                    ? '#eff6ff'
-                    : emJanelaDeDespejo
-                    ? '#dbeafe'
-                    : '#f0fdf4',
-                border:
-                  fase === 'parado'
-                    ? '1px solid #bfdbfe'
-                    : emJanelaDeDespejo
-                    ? '2px solid #2563eb'
-                    : '2px solid #16a34a',
-                color:
-                  fase === 'parado' || emJanelaDeDespejo ? '#1e3a8a' : '#14532d',
-                fontSize: '0.88rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '22px',
+                marginBottom: '0.65rem',
+                padding: '2px 8px',
               }}
             >
-              {fase === 'parado' ? (
-                despejoContinuo ? (
-                  <span>
-                    <strong>Despejo contínuo:</strong> distribua os +{aguaEtapaAtual}g ao longo dos {duracaoEtapaSeg}s.
-                  </span>
-                ) : (
-                  <span>
-                    <strong>Janela de despejo:</strong> termine de jogar +{aguaEtapaAtual}g nos primeiros{' '}
-                    <strong>{tempoDespejoValido}s</strong> (até marcar <strong>{fimDespejoNoTimerSeg}s</strong> no timer).
-                  </span>
-                )
-              ) : emJanelaDeDespejo ? (
-                despejoContinuo ? (
-                  <span>
-                    <strong>💧 DESPEJE AGORA (+{aguaEtapaAtual}g)</strong> • mantenha o fluxo pelos próximos{' '}
-                    <strong>{restanteDespejoSeg}s</strong>
-                  </span>
-                ) : (
-                  <span>
-                    <strong>💧 DESPEJE AGORA (+{aguaEtapaAtual}g)</strong> • finalize em{' '}
-                    <strong>{restanteDespejoSeg}s</strong> (até marcar <strong>{fimDespejoNoTimerSeg}s</strong>)
-                  </span>
-                )
-              ) : (
-                <span>
-                  <strong>⏳ PARE DE DESPEJAR</strong> • aguarde drenar pelos próximos{' '}
-                  <strong>{restanteExibidoSeg}s</strong>
-                </span>
-              )}
-            </div>
-          ) : (
-            fase === 'parado' &&
-            ehAutor &&
-            onEditarReceita &&
-            !etapaAtual.ehBypass &&
-            etapaAtual.id !== 999 &&
-            aguaEtapaAtual > 0 &&
-            duracaoEtapaSeg > 0 && (
-              <p style={{ margin: '0.4rem 0 0.75rem 0', fontSize: '0.76rem', color: '#4b5563' }}>
-                Sem janela de despejo configurada nesta etapa — clique em <strong>Editar</strong> acima se quiser definir.
-              </p>
-            )
-          )}
-
-          {aguaEtapaAtual > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', margin: '1rem 0', flexWrap: 'wrap' }}>
-              <div
-                style={{
-                  backgroundColor:
-                    tempoDespejoValido !== null && fase !== 'parado' && !emJanelaDeDespejo
-                      ? '#f3f4f6'
-                      : '#eff6ff',
-                  padding: '10px 16px',
-                  borderRadius: '8px',
-                  opacity:
-                    tempoDespejoValido !== null && fase !== 'parado' && !emJanelaDeDespejo
-                      ? 0.75
-                      : 1,
-                }}
-              >
+              <div style={{ textAlign: 'center' }}>
                 <span
                   style={{
-                    fontSize: '0.75rem',
-                    color:
-                      tempoDespejoValido !== null && fase !== 'parado' && !emJanelaDeDespejo
-                        ? '#4b5563'
-                        : '#1d4ed8',
+                    fontSize: '0.64rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.1em',
+                    color: jaDespejou ? 'var(--nanquim-sutil)' : 'var(--despejo)',
                     display: 'block',
                   }}
                 >
-                  {tempoDespejoValido !== null && fase !== 'parado' && !emJanelaDeDespejo
-                    ? 'DESPEJO CONCLUÍDO'
-                    : 'DESPEJAR AGORA'}
+                  {jaDespejou ? 'DESPEJADO' : 'DESPEJAR'}
                 </span>
                 <strong
                   style={{
-                    fontSize: '1.5rem',
-                    color:
-                      tempoDespejoValido !== null && fase !== 'parado' && !emJanelaDeDespejo
-                        ? '#374151'
-                        : '#1e3a8a',
+                    fontFamily: 'var(--fonte-mono)',
+                    fontSize: '1.4rem',
+                    color: jaDespejou ? 'var(--nanquim-sutil)' : 'var(--despejo)',
                   }}
                 >
                   +{aguaEtapaAtual}g
                 </strong>
               </div>
-              <div style={{ backgroundColor: '#f0fdf4', padding: '10px 16px', borderRadius: '8px' }}>
-                <span style={{ fontSize: '0.75rem', color: '#15803d', display: 'block' }}>ALVO NA BALANÇA</span>
-                <strong style={{ fontSize: '1.5rem', color: '#14532d' }}>{aguaAcumulada}g</strong>
+
+              <div style={{ width: '1px', height: '30px', backgroundColor: 'var(--borda)' }} />
+
+              <div style={{ textAlign: 'center' }}>
+                <span
+                  style={{
+                    fontSize: '0.64rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.1em',
+                    color: 'var(--nanquim-sutil)',
+                    display: 'block',
+                  }}
+                >
+                  BALANÇA
+                </span>
+                <strong
+                  style={{
+                    fontFamily: 'var(--fonte-mono)',
+                    fontSize: '1.4rem',
+                    color: 'var(--nanquim)',
+                  }}
+                >
+                  {aguaAcumulada}g
+                </strong>
               </div>
             </div>
           )}
 
+          {/* CRONÔMETRO CIRCULAR COM HACHURA */}
           {duracaoEtapaSeg > 0 && (
-            <>
-              <div
-                style={{
-                  fontSize: '4rem',
-                  fontWeight: 'bold',
-                  margin: '0.4rem 0',
-                  lineHeight: 1.1,
-                  color: '#111827',
-                }}
-              >
-                {restanteExibidoSeg}s
-              </div>
-
-              {tempoDespejoValido !== null && !despejoContinuo ? (
-                <div style={{ margin: '0.5rem auto 0.25rem auto', maxWidth: '420px' }}>
-                  <div style={{ display: 'flex', height: '10px', borderRadius: '6px', overflow: 'hidden', gap: '2px' }}>
-                    <div
-                      style={{
-                        width: `${(tempoDespejoValido / duracaoEtapaSeg) * 100}%`,
-                        backgroundColor: '#dbeafe',
-                        position: 'relative',
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${Math.min(100, (decorridoMs / (tempoDespejoValido * 1000)) * 100)}%`,
-                          height: '100%',
-                          backgroundColor: '#2563eb',
-                          transition: 'width 0.15s linear',
-                        }}
-                      />
-                    </div>
-                    <div
-                      style={{
-                        flex: 1,
-                        backgroundColor: '#dcfce7',
-                        position: 'relative',
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${Math.max(
-                            0,
-                            Math.min(
-                              100,
-                              ((decorridoMs - tempoDespejoValido * 1000) /
-                                ((duracaoEtapaSeg - tempoDespejoValido) * 1000)) *
-                                100
-                            )
-                          )}%`,
-                          height: '100%',
-                          backgroundColor: '#16a34a',
-                          transition: 'width 0.15s linear',
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: '0.72rem',
-                      color: '#4b5563',
-                      marginTop: '4px',
-                      gap: '4px',
-                    }}
-                  >
-                    <span style={{ color: '#1d4ed8' }}>Despejo: {tempoDespejoValido}s</span>
-                    <span>Fim do despejo: {fimDespejoNoTimerSeg}s</span>
-                    <span style={{ color: '#15803d' }}>Drenar: {duracaoEtapaSeg - tempoDespejoValido}s</span>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  style={{
-                    margin: '0.5rem auto 0.25rem auto',
-                    maxWidth: '420px',
-                    height: '8px',
-                    borderRadius: '6px',
-                    backgroundColor: '#e5e7eb',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${progressoSimplesPct}%`,
-                      height: '100%',
-                      backgroundColor: tempoDespejoValido !== null ? '#2563eb' : '#d97706',
-                      transition: 'width 0.15s linear',
-                    }}
-                  />
-                </div>
-              )}
-            </>
+            <CronometroLiquido
+              fase={fase}
+              duracaoEtapaSeg={duracaoEtapaSeg}
+              decorridoMs={decorridoMs}
+              restanteExibidoSeg={restanteExibidoSeg}
+              segundosPrep={segundosPrep}
+              tempoDespejoValido={tempoDespejoValido}
+              despejoContinuo={despejoContinuo}
+              emJanelaDeDespejo={emJanelaDeDespejo}
+              restanteDespejoSeg={restanteDespejoSeg}
+            />
           )}
 
-          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '1.25rem', flexWrap: 'wrap' }}>
-            <button
-              onClick={voltarEtapa}
-              disabled={indiceSeguro === 0}
-              style={{
-                padding: '12px 18px',
-                fontSize: '1rem',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#1f2937',
-                cursor: indiceSeguro === 0 ? 'not-allowed' : 'pointer',
-                opacity: indiceSeguro === 0 ? 0.45 : 1,
-              }}
-            >
-              ← Voltar
-            </button>
+          {emFocoTimer && proximaEtapa && (
+            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.78rem', color: 'var(--nanquim-sutil)' }}>
+              Próxima: <strong style={{ color: 'var(--nanquim-suave)' }}>{proximaEtapa.titulo}</strong>
+              {aguaProximaEtapa > 0 ? ` (+${aguaProximaEtapa}g)` : ''}
+            </p>
+          )}
 
-            {duracaoEtapaSeg > 0 && (
-              fase === 'rodando' ? (
-                <button
-                  onClick={pausar}
-                  style={{
-                    padding: '12px 24px',
-                    fontSize: '1rem',
-                    cursor: 'pointer',
-                    borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    backgroundColor: '#ffffff',
-                    color: '#111827',
-                    fontWeight: 'bold',
-                  }}
-                >
-                  Pausar
-                </button>
-              ) : fase === 'parado' ? (
-                <button
-                  onClick={iniciarComPreparacao}
-                  style={{
-                    padding: '12px 24px',
-                    fontSize: '1rem',
-                    cursor: 'pointer',
-                    fontWeight: 'bold',
-                    borderRadius: '8px',
-                    border: 'none',
-                    backgroundColor: '#d97706',
-                    color: '#ffffff',
-                  }}
-                >
-                  Iniciar preparo (3s)
-                </button>
-              ) : (
-                <button
-                  onClick={retomar}
-                  style={{
-                    padding: '12px 24px',
-                    fontSize: '1rem',
-                    cursor: 'pointer',
-                    fontWeight: 'bold',
-                    borderRadius: '8px',
-                    border: 'none',
-                    backgroundColor: '#d97706',
-                    color: '#ffffff',
-                  }}
-                >
-                  Retomar
-                </button>
-              )
-            )}
+          {/* CONTROLES ESSENCIAIS */}
+          {fase === 'preparacao' ? (
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '1rem' }}>
+              <button
+                type="button"
+                onClick={comecarJaSemEspera}
+                style={{
+                  padding: '11px 22px',
+                  fontSize: '0.92rem',
+                  borderRadius: '10px',
+                  border: 'none',
+                  backgroundColor: 'var(--nanquim)',
+                  color: 'var(--cartao)',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Começar já →
+              </button>
+              <button
+                type="button"
+                onClick={reiniciar}
+                style={{
+                  padding: '11px 16px',
+                  fontSize: '0.9rem',
+                  borderRadius: '10px',
+                  border: '1px solid var(--borda-forte)',
+                  backgroundColor: 'transparent',
+                  color: 'var(--nanquim)',
+                  cursor: 'pointer',
+                }}
+              >
+                Cancelar
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', alignItems: 'center', marginTop: '1rem' }}>
+              <button
+                type="button"
+                aria-label="Etapa anterior"
+                onClick={voltarEtapa}
+                disabled={indiceSeguro === 0}
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--borda-forte)',
+                  backgroundColor: 'transparent',
+                  color: 'var(--nanquim)',
+                  fontSize: '1.05rem',
+                  cursor: indiceSeguro === 0 ? 'not-allowed' : 'pointer',
+                  opacity: indiceSeguro === 0 ? 0.28 : 1,
+                }}
+              >
+                ←
+              </button>
 
-            <button
-              onClick={avancarEtapa}
-              style={{
-                padding: '12px 24px',
-                fontSize: '1rem',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#f8fafc',
-                color: '#111827',
-                cursor: 'pointer',
-                fontWeight: 'bold',
-              }}
-            >
-              {duracaoEtapaSeg === 0 ? 'Pronto, próximo →' : 'Pular →'}
-            </button>
-          </div>
+              {duracaoEtapaSeg > 0 && (
+                fase === 'rodando' ? (
+                  <button
+                    type="button"
+                    onClick={pausar}
+                    style={{
+                      minWidth: '154px',
+                      height: '44px',
+                      padding: '0 22px',
+                      fontSize: '0.94rem',
+                      cursor: 'pointer',
+                      borderRadius: '10px',
+                      border: '1.5px solid var(--nanquim)',
+                      backgroundColor: 'transparent',
+                      color: 'var(--nanquim)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Pausar
+                  </button>
+                ) : fase === 'parado' ? (
+                  <button
+                    type="button"
+                    onClick={iniciarComPreparacao}
+                    style={{
+                      minWidth: '170px',
+                      height: '44px',
+                      padding: '0 24px',
+                      fontSize: '0.94rem',
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      borderRadius: '10px',
+                      border: 'none',
+                      backgroundColor: 'var(--nanquim)',
+                      color: 'var(--cartao)',
+                    }}
+                  >
+                    Iniciar preparo
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={retomar}
+                    style={{
+                      minWidth: '154px',
+                      height: '44px',
+                      padding: '0 22px',
+                      fontSize: '0.94rem',
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      borderRadius: '10px',
+                      border: 'none',
+                      backgroundColor: 'var(--terracota)',
+                      color: 'var(--cartao)',
+                    }}
+                  >
+                    Retomar
+                  </button>
+                )
+              )}
 
-          {emAndamento && (
-            <div style={{ marginTop: '0.85rem' }}>
+              <button
+                type="button"
+                aria-label={duracaoEtapaSeg === 0 ? 'Concluir etapa e avançar' : 'Pular para próxima etapa'}
+                onClick={avancarEtapa}
+                style={{
+                  minWidth: duracaoEtapaSeg === 0 ? '160px' : '44px',
+                  height: '44px',
+                  padding: duracaoEtapaSeg === 0 ? '0 18px' : 0,
+                  borderRadius: '10px',
+                  border: duracaoEtapaSeg === 0 ? 'none' : '1px solid var(--borda-forte)',
+                  backgroundColor: duracaoEtapaSeg === 0 ? 'var(--nanquim)' : 'transparent',
+                  color: duracaoEtapaSeg === 0 ? 'var(--cartao)' : 'var(--nanquim)',
+                  fontSize: duracaoEtapaSeg === 0 ? '0.92rem' : '1.05rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {duracaoEtapaSeg === 0 ? 'Pronto, próximo →' : '→'}
+              </button>
+            </div>
+          )}
+
+          {emAndamento && fase !== 'preparacao' && (
+            <div style={{ marginTop: '0.75rem' }}>
               <button
                 type="button"
                 onClick={reiniciar}
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#4b5563',
-                  fontSize: '0.82rem',
+                  color: 'var(--nanquim-sutil)',
+                  fontSize: '0.78rem',
                   cursor: 'pointer',
                   textDecoration: 'underline',
                 }}
@@ -2127,70 +2490,121 @@ export function PreparoGuiado({
         </div>
       ) : null}
 
-      {/* ÁRVORE DE REMIXES */}
-      {remixes.length > 0 && (
-        <div
-          style={{
-            marginTop: '1.75rem',
-            padding: '1rem',
-            border: '1px solid #fde68a',
-            backgroundColor: '#fffbeb',
-            borderRadius: '12px',
-            textAlign: 'left',
-            color: '#78350f',
-          }}
-        >
-          <h3 style={{ margin: '0 0 0.6rem 0', fontSize: '0.95rem', color: '#92400e' }}>
-            Adaptações desta receita ({remixes.length})
-          </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {remixes.map((remix) => (
+      {/* RODAPÉ EDITORIAL COM LINHAS FINAS (SEM CARDS PESADOS) */}
+      {!emFocoTimer && (
+        <div style={{ marginTop: '1.75rem', textAlign: 'left' }}>
+          {remixes.length > 0 && (
+            <div style={{ borderTop: '1px solid var(--borda)' }}>
               <button
-                key={remix.id}
                 type="button"
-                onClick={() => onAbrirReceita?.(remix.id)}
+                aria-expanded={mostrarRemixes}
+                onClick={() => setMostrarRemixes((atual) => !atual)}
                 style={{
-                  textAlign: 'left',
-                  backgroundColor: '#ffffff',
-                  color: '#111827',
-                  border: '1px solid #fcd34d',
-                  borderRadius: '8px',
-                  padding: '8px 10px',
-                  cursor: onAbrirReceita ? 'pointer' : 'default',
+                  width: '100%',
+                  background: 'none',
+                  border: 'none',
+                  padding: '12px 2px',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  gap: '8px',
+                  cursor: 'pointer',
+                  color: 'var(--terracota)',
+                  fontWeight: 600,
+                  fontSize: '0.86rem',
                 }}
               >
-                <span>
-                  <strong>{remix.nome}</strong>
-                  <span style={{ fontSize: '0.78rem', color: '#4b5563', marginLeft: '6px' }}>
-                    por {remix.autor}
-                  </span>
-                </span>
-                {remix.metodo && (
-                  <span style={{ fontSize: '0.72rem', color: '#b45309', fontWeight: 'bold', textTransform: 'uppercase' }}>
-                    {remix.metodo}
+                <span>↳ Adaptações ({remixes.length})</span>
+                <span style={{ fontSize: '0.76rem' }}>{mostrarRemixes ? 'Ocultar ▲' : 'Ver ▼'}</span>
+              </button>
+
+              {mostrarRemixes && (
+                <div style={{ paddingBottom: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {remixes.map((remix) => (
+                    <button
+                      key={remix.id}
+                      type="button"
+                      onClick={() => onAbrirReceita?.(remix.id)}
+                      style={{
+                        textAlign: 'left',
+                        backgroundColor: 'var(--cartao)',
+                        color: 'var(--nanquim)',
+                        border: '1px solid var(--borda)',
+                        borderRadius: '8px',
+                        padding: '8px 10px',
+                        cursor: onAbrirReceita ? 'pointer' : 'default',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '8px',
+                      }}
+                    >
+                      <span>
+                        <strong>{remix.nome}</strong>
+                        <span style={{ fontSize: '0.78rem', color: 'var(--nanquim-suave)', marginLeft: '6px' }}>
+                          por {remix.autor}
+                        </span>
+                      </span>
+                      {remix.metodo && (
+                        <span style={{ fontSize: '0.7rem', color: 'var(--terracota)', fontWeight: 700, textTransform: 'uppercase' }}>
+                          {remix.metodo}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div ref={secaoAvaliacoesRef} style={{ borderTop: '1px solid var(--borda)' }}>
+            <button
+              type="button"
+              aria-expanded={mostrarAvaliacoes}
+              onClick={() => setMostrarAvaliacoes((atual) => !atual)}
+              style={{
+                width: '100%',
+                background: 'none',
+                border: 'none',
+                padding: '12px 2px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                cursor: 'pointer',
+                color: 'var(--nanquim)',
+                fontWeight: 600,
+                fontSize: '0.86rem',
+              }}
+            >
+              <span>
+                Avaliações ({avaliacoes.length})
+                {mediaAvaliacoes && (
+                  <span style={{ marginLeft: '8px', color: 'var(--terracota)', fontFamily: 'var(--fonte-mono)', fontSize: '0.82rem' }}>
+                    ★ {mediaAvaliacoes}
                   </span>
                 )}
-              </button>
-            ))}
+              </span>
+              <span style={{ fontSize: '0.76rem', color: 'var(--nanquim-sutil)' }}>
+                {mostrarAvaliacoes ? 'Ocultar ▲' : 'Ver ▼'}
+              </span>
+            </button>
+
+            {mostrarAvaliacoes && (
+              <div style={{ paddingBottom: '12px' }}>
+                <Avaliacoes
+                  avaliacoes={avaliacoes}
+                  onAdicionarAvaliacao={onAdicionarAvaliacao}
+                  onExcluirAvaliacao={onExcluirAvaliacao}
+                  usuarioId={usuarioId}
+                  autorNome={autorNome}
+                  moedorPadrao={moedorPadrao}
+                  mostrarTitulo={false}
+                  sinalAbrirFormulario={sinalAbrirFormAvaliacao}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}
-
-      {/* AVALIAÇÕES SEMPRE VISÍVEIS */}
-      <div ref={secaoAvaliacoesRef}>
-        <Avaliacoes
-          avaliacoes={avaliacoes}
-          onAdicionarAvaliacao={onAdicionarAvaliacao}
-          onExcluirAvaliacao={onExcluirAvaliacao}
-          usuarioId={usuarioId}
-          autorNome={autorNome}
-          moedorPadrao={moedorPadrao}
-        />
-      </div>
     </div>
   );
 }

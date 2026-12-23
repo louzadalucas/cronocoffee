@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type {
   Avaliacao,
   DadosPreparo,
@@ -16,11 +16,13 @@ import { Perfil } from './Perfil';
 import { supabase } from './supabase';
 import { Auth } from './Auth';
 import { calcularNivel } from './niveis';
+import { METODOS_CAFE } from './types';
 
 type Sessao = Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'];
 type OrdenacaoCatalogo = 'recentes' | 'melhor' | 'mais_avaliadas';
+type AbaCatalogo = 'todas' | 'minhas' | 'salvas';
 
-const metodosFiltro = ['Todos', 'V60', 'Melitta', 'Prensa Francesa', 'AeroPress', 'Chemex'] as const;
+const metodosFiltro = ['Todos', ...METODOS_CAFE] as const;
 
 function normalizarTexto(texto: string): string {
   return texto
@@ -67,6 +69,15 @@ function App() {
   const [metodoSelecionado, setMetodoSelecionado] = useState<string>('Todos');
   const [buscaCatalogo, setBuscaCatalogo] = useState('');
   const [ordenacaoCatalogo, setOrdenacaoCatalogo] = useState<OrdenacaoCatalogo>('recentes');
+  const [abaCatalogo, setAbaCatalogo] = useState<AbaCatalogo>('todas');
+  const filtroMetodosRef = useRef<HTMLDivElement>(null);
+
+  function rolarMetodos(direcao: -1 | 1) {
+    filtroMetodosRef.current?.scrollBy({
+      left: direcao * 220,
+      behavior: 'smooth',
+    });
+  }
 
   const usuarioId = sessao?.user.id ?? null;
 
@@ -101,6 +112,8 @@ function App() {
         setBuscaCatalogo('');
         setOrdenacaoCatalogo('recentes');
         setErroDados('');
+        setAbaCatalogo('todas');
+        setMetodoSelecionado('Todos');
       }
     });
 
@@ -232,7 +245,7 @@ function App() {
         metodo: row.metodo as MetodoCafe,
         cafeGramas: row.cafe_gramas,
         aguaTotalGramas: row.agua_total_gramas,
-        temperaturaC: row.temperatura_c ?? 92,
+        temperaturaC: row.temperatura_c ?? null,
         moagem: row.moagem ?? 'Média',
         etapas: Array.isArray(row.etapas) ? (row.etapas as Etapa[]) : [],
         publica: row.publica,
@@ -294,9 +307,9 @@ function App() {
       cafe_gramas: Math.round(r.cafeGramas),
       agua_total_gramas: Math.round(r.aguaTotalGramas),
       temperatura_c:
-      r.temperaturaC != null && r.temperaturaC > 0
-      ? Math.round(r.temperaturaC)
-      : null,
+        r.temperaturaC != null && r.temperaturaC > 0
+          ? Math.round(r.temperaturaC)
+          : null,
       moagem: r.moagem,
       etapas: r.etapas,
       publica: true,
@@ -325,7 +338,7 @@ function App() {
       metodo: row.metodo as MetodoCafe,
       cafeGramas: row.cafe_gramas,
       aguaTotalGramas: row.agua_total_gramas,
-      temperaturaC: row.temperatura_c ?? 92,
+      temperaturaC: row.temperatura_c ?? null,
       moagem: row.moagem ?? 'Média',
       etapas: Array.isArray(row.etapas) ? (row.etapas as Etapa[]) : [],
       publica: row.publica,
@@ -376,7 +389,7 @@ function App() {
       metodo: data.metodo as MetodoCafe,
       cafeGramas: data.cafe_gramas,
       aguaTotalGramas: data.agua_total_gramas,
-      temperaturaC: data.temperatura_c ?? 92,
+      temperaturaC: data.temperatura_c ?? null,
       moagem: data.moagem ?? 'Média',
       etapas: Array.isArray(data.etapas) ? (data.etapas as Etapa[]) : [],
       publica: data.publica,
@@ -405,9 +418,9 @@ function App() {
         cafe_gramas: Math.round(receitaEditada.cafeGramas),
         agua_total_gramas: Math.round(receitaEditada.aguaTotalGramas),
         temperatura_c:
-        receitaEditada.temperaturaC != null && receitaEditada.temperaturaC > 0
-          ? Math.round(receitaEditada.temperaturaC)
-          : null,
+          receitaEditada.temperaturaC != null && receitaEditada.temperaturaC > 0
+            ? Math.round(receitaEditada.temperaturaC)
+            : null,
         moagem: receitaEditada.moagem,
         etapas: receitaEditada.etapas,
         publica: receitaEditada.publica ?? true,
@@ -434,7 +447,7 @@ function App() {
           metodo: data.metodo as MetodoCafe,
           cafeGramas: data.cafe_gramas,
           aguaTotalGramas: data.agua_total_gramas,
-          temperaturaC: data.temperatura_c ?? 92,
+          temperaturaC: data.temperatura_c ?? null,
           moagem: data.moagem ?? 'Média',
           etapas: Array.isArray(data.etapas) ? (data.etapas as Etapa[]) : [],
           publica: data.publica,
@@ -769,6 +782,7 @@ function App() {
   }
 
   function abrirEdicao(receita: Receita, origem: 'receita' | 'perfil') {
+    if (!usuarioId || receita.autorId !== usuarioId) return;
     setErroDados('');
     setReceitaSelecionadaId(null);
     setReceitaParaAdaptar(null);
@@ -800,6 +814,14 @@ function App() {
     const termo = normalizarTexto(buscaCatalogo.trim());
 
     const filtradas = receitas.filter((r) => {
+      if (abaCatalogo === 'minhas' && r.autorId !== usuarioId) {
+        return false;
+      }
+
+      if (abaCatalogo === 'salvas' && !receitasSalvasIds.includes(r.id)) {
+        return false;
+      }
+
       if (metodoSelecionado !== 'Todos' && r.metodo !== metodoSelecionado) {
         return false;
       }
@@ -838,10 +860,29 @@ function App() {
 
       return timestampReceita(b) - timestampReceita(a);
     });
-  }, [receitas, metodoSelecionado, buscaCatalogo, ordenacaoCatalogo]);
+  }, [
+    receitas,
+    abaCatalogo,
+    usuarioId,
+    receitasSalvasIds,
+    metodoSelecionado,
+    buscaCatalogo,
+    ordenacaoCatalogo,
+  ]);
 
   if (verificandoSessao) {
-    return <p style={{ textAlign: 'center', marginTop: '3rem' }}>Carregando...</p>;
+    return (
+      <p
+        style={{
+          textAlign: 'center',
+          marginTop: '3rem',
+          color: 'var(--nanquim-suave)',
+          fontFamily: 'var(--fonte-texto)',
+        }}
+      >
+        Carregando...
+      </p>
+    );
   }
 
   if (!sessao) {
@@ -859,37 +900,71 @@ function App() {
     : [];
 
   const nivelAtual = calcularNivel(estatisticas.totalPreparos, estatisticas.totalAvaliacoes).atual;
+  const qtdMinhas = receitas.filter((r) => r.autorId === usuarioId).length;
+  const qtdSalvas = receitas.filter((r) => receitasSalvasIds.includes(r.id)).length;
+  const temFiltroAtivo =
+    abaCatalogo !== 'todas' || metodoSelecionado !== 'Todos' || buscaCatalogo.trim() !== '';
 
   return (
-    <div style={{ padding: '2rem', fontFamily: 'sans-serif', maxWidth: '600px', margin: '0 auto' }}>
+    <div
+      style={{
+        padding: '1.25rem 1rem 2rem',
+        fontFamily: 'var(--fonte-texto)',
+        color: 'var(--nanquim)',
+        maxWidth: '640px',
+        margin: '0 auto',
+      }}
+    >
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: '1.5rem',
+          marginBottom: '1.4rem',
+          paddingBottom: '0.85rem',
+          borderBottom: '1px solid var(--borda)',
           gap: '8px',
           flexWrap: 'wrap',
         }}
       >
         <h1
           onClick={abrirCatalogo}
-          style={{ margin: 0, cursor: 'pointer', fontSize: '1.6rem' }}
+          style={{
+            margin: 0,
+            cursor: 'pointer',
+            fontFamily: 'var(--fonte-titulo)',
+            fontSize: '1.65rem',
+            fontWeight: 600,
+            color: 'var(--nanquim)',
+            letterSpacing: '-0.02em',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '9px',
+          }}
         >
-          ☕ CronoCoffee
+          <img
+            src={`${import.meta.env.BASE_URL}favicon.jpg`}
+            alt=""
+            className="logo-crono"
+            style={{ width: 34, height: 34, objectFit: 'contain', display: 'block' }}
+          />
+          CronoCoffee
         </h1>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <button
             onClick={abrirPerfil}
             style={{
-              background: mostrandoPerfil ? '#fef3c7' : '#fff',
-              border: mostrandoPerfil ? '2px solid #d97706' : '1px solid #d1d5db',
-              borderRadius: '20px',
+              background: mostrandoPerfil ? 'var(--terracota-fundo)' : 'var(--cartao)',
+              border: mostrandoPerfil
+                ? '1px solid var(--terracota-borda)'
+                : '1px solid var(--borda-forte)',
+              color: mostrandoPerfil ? 'var(--terracota)' : 'var(--nanquim)',
+              borderRadius: '999px',
               padding: '6px 12px',
               cursor: 'pointer',
-              fontSize: '0.85rem',
-              fontWeight: mostrandoPerfil ? 'bold' : 'normal',
+              fontSize: '0.84rem',
+              fontWeight: mostrandoPerfil ? 600 : 500,
             }}
           >
             {perfil?.nome ?? 'Perfil'} • {nivelAtual.nome}
@@ -898,12 +973,13 @@ function App() {
           <button
             onClick={() => supabase.auth.signOut({ scope: 'local' })}
             style={{
-              background: 'none',
-              border: '1px solid #d1d5db',
-              borderRadius: '6px',
+              background: 'transparent',
+              border: '1px solid var(--borda-forte)',
+              color: 'var(--nanquim-suave)',
+              borderRadius: '8px',
               padding: '6px 12px',
               cursor: 'pointer',
-              fontSize: '0.85rem',
+              fontSize: '0.84rem',
             }}
           >
             Sair
@@ -914,9 +990,10 @@ function App() {
       {erroDados && (
         <p
           style={{
-            color: '#b91c1c',
-            backgroundColor: '#fef2f2',
-            padding: '10px',
+            color: 'var(--perigo)',
+            backgroundColor: 'var(--perigo-fundo)',
+            border: '1px solid var(--perigo-borda)',
+            padding: '10px 12px',
             borderRadius: '8px',
             fontSize: '0.85rem',
             marginBottom: '1rem',
@@ -927,7 +1004,7 @@ function App() {
       )}
 
       {carregandoDados ? (
-        <p style={{ textAlign: 'center', color: '#6b7280', marginTop: '2rem' }}>
+        <p style={{ textAlign: 'center', color: 'var(--nanquim-suave)', marginTop: '2rem' }}>
           Sincronizando com o Supabase...
         </p>
       ) : mostrandoPerfil && perfil ? (
@@ -1008,57 +1085,138 @@ function App() {
         />
       ) : (
         <div>
-          <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
-            <button
-              onClick={abrirNovaReceita}
-              style={{
-                padding: '10px 20px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: '#d97706',
-                color: '#fff',
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                cursor: 'pointer',
-              }}
-            >
-              + Criar nova receita
-            </button>
-          </div>
-
+          {/* ABAS RÁPIDAS + BOTÃO NOVA RECEITA */}
           <div
             style={{
               display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
               gap: '8px',
-              justifyContent: 'center',
               flexWrap: 'wrap',
-              marginBottom: '1rem',
+              marginBottom: '0.85rem',
             }}
           >
-            {metodosFiltro.map((metodo) => (
-              <button
-                key={metodo}
-                onClick={() => setMetodoSelecionado(metodo)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: '20px',
-                  cursor: 'pointer',
-                  border:
-                    metodoSelecionado === metodo
-                      ? '2px solid #d97706'
-                      : '1px solid #d1d5db',
-                  backgroundColor: metodoSelecionado === metodo ? '#fef3c7' : '#fff',
-                  fontWeight: metodoSelecionado === metodo ? 'bold' : 'normal',
-                }}
-              >
-                {metodo}
-              </button>
-            ))}
+            <div
+              style={{
+                display: 'inline-flex',
+                backgroundColor: 'var(--papel-escuro)',
+                border: '1px solid var(--borda)',
+                padding: '3px',
+                borderRadius: '10px',
+                gap: '2px',
+              }}
+            >
+              {(
+                [
+                  { id: 'todas', rotulo: `Todas (${receitas.length})` },
+                  { id: 'minhas', rotulo: `Minhas (${qtdMinhas})` },
+                  { id: 'salvas', rotulo: `Salvas (${qtdSalvas})` },
+                ] as const
+              ).map((item) => {
+                const ativa = abaCatalogo === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setAbaCatalogo(item.id)}
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: '7px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '0.82rem',
+                      fontWeight: ativa ? 600 : 500,
+                      backgroundColor: ativa ? 'var(--cartao)' : 'transparent',
+                      color: ativa ? 'var(--nanquim)' : 'var(--nanquim-suave)',
+                      boxShadow: ativa ? '0 1px 2px rgba(29, 26, 22, 0.08)' : 'none',
+                    }}
+                  >
+                    {item.rotulo}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              onClick={abrirNovaReceita}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: 'var(--nanquim)',
+                color: 'var(--cartao)',
+                fontWeight: 600,
+                fontSize: '0.85rem',
+                cursor: 'pointer',
+              }}
+            >
+              + Nova receita
+            </button>
+          </div>
+
+          {/* FILTRO DE MÉTODOS EM LINHA ÚNICA ROLÁVEL */}
+          <div className="filtro-metodos-wrap">
+            <button
+              type="button"
+              aria-label="Rolar métodos para a esquerda"
+              onClick={() => rolarMetodos(-1)}
+              className="filtro-metodos-seta"
+            >
+              ‹
+            </button>
+
+            <div
+              ref={filtroMetodosRef}
+              className="filtro-metodos-scroll"
+              role="tablist"
+              aria-label="Filtrar por método"
+              onWheel={(e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                  e.currentTarget.scrollLeft += e.deltaY;
+                }
+              }}
+            >
+              {metodosFiltro.map((metodo) => {
+                const ativo = metodoSelecionado === metodo;
+                return (
+                  <button
+                    key={metodo}
+                    type="button"
+                    onClick={() => setMetodoSelecionado(metodo)}
+                    style={{
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
+                      padding: '6px 12px',
+                      borderRadius: '999px',
+                      cursor: 'pointer',
+                      fontSize: '0.82rem',
+                      border: ativo
+                        ? '1.5px solid var(--terracota)'
+                        : '1px solid var(--borda)',
+                      backgroundColor: ativo ? 'var(--terracota-fundo)' : 'var(--cartao)',
+                      color: ativo ? 'var(--terracota)' : 'var(--nanquim-suave)',
+                      fontWeight: ativo ? 600 : 500,
+                    }}
+                  >
+                    {metodo}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              aria-label="Rolar métodos para a direita"
+              onClick={() => rolarMetodos(1)}
+              className="filtro-metodos-seta"
+            >
+              ›
+            </button>
           </div>
 
           {/* BUSCA E ORDENAÇÃO */}
           {receitas.length > 0 && (
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '1rem' }}>
               <div style={{ flex: 1, minWidth: '180px', position: 'relative', display: 'flex' }}>
                 <input
                   type="text"
@@ -1070,8 +1228,10 @@ function App() {
                     padding: '8px 10px',
                     paddingRight: buscaCatalogo ? '32px' : '10px',
                     borderRadius: '8px',
-                    border: '1px solid #d1d5db',
-                    fontSize: '0.88rem',
+                    border: '1px solid var(--borda-forte)',
+                    backgroundColor: 'var(--cartao)',
+                    color: 'var(--nanquim)',
+                    fontSize: '0.86rem',
                   }}
                 />
                 {buscaCatalogo && (
@@ -1088,7 +1248,7 @@ function App() {
                       border: 'none',
                       cursor: 'pointer',
                       fontSize: '0.9rem',
-                      color: '#6b7280',
+                      color: 'var(--nanquim-sutil)',
                       padding: '2px 6px',
                     }}
                   >
@@ -1103,9 +1263,10 @@ function App() {
                 style={{
                   padding: '8px 10px',
                   borderRadius: '8px',
-                  border: '1px solid #d1d5db',
-                  backgroundColor: '#fff',
-                  fontSize: '0.85rem',
+                  border: '1px solid var(--borda-forte)',
+                  backgroundColor: 'var(--cartao)',
+                  color: 'var(--nanquim)',
+                  fontSize: '0.84rem',
                 }}
               >
                 <option value="recentes">Mais recentes</option>
@@ -1120,11 +1281,11 @@ function App() {
               style={{
                 textAlign: 'center',
                 padding: '2rem',
-                border: '1px dashed #d1d5db',
+                border: '1px dashed var(--borda-forte)',
                 borderRadius: '12px',
               }}
             >
-              <p style={{ margin: '0 0 1rem 0', color: '#4b5563' }}>
+              <p style={{ margin: '0 0 1rem 0', color: 'var(--nanquim-suave)' }}>
                 Seu catálogo na nuvem ainda está vazio.
               </p>
               <button
@@ -1133,10 +1294,10 @@ function App() {
                 style={{
                   padding: '10px 18px',
                   borderRadius: '8px',
-                  border: '1px solid #d97706',
-                  backgroundColor: '#fef3c7',
-                  color: '#92400e',
-                  fontWeight: 'bold',
+                  border: '1px solid var(--terracota-borda)',
+                  backgroundColor: 'var(--terracota-fundo)',
+                  color: 'var(--terracota)',
+                  fontWeight: 600,
                   cursor: importandoIniciais ? 'wait' : 'pointer',
                 }}
               >
@@ -1144,13 +1305,48 @@ function App() {
               </button>
             </div>
           ) : receitasFiltradas.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#6b7280' }}>
-              Nenhuma receita encontrada
-              {metodoSelecionado !== 'Todos' ? ` para ${metodoSelecionado}` : ''}
-              {buscaCatalogo.trim() ? ` com "${buscaCatalogo.trim()}"` : ''}.
-            </p>
+            <div
+              style={{
+                textAlign: 'center',
+                padding: '1.75rem 1rem',
+                border: '1px dashed var(--borda-forte)',
+                borderRadius: '12px',
+              }}
+            >
+              <p style={{ margin: '0 0 0.75rem 0', color: 'var(--nanquim-suave)', fontSize: '0.9rem' }}>
+                Nenhuma receita encontrada
+                {abaCatalogo === 'minhas'
+                  ? ' em Minhas'
+                  : abaCatalogo === 'salvas'
+                  ? ' em Salvas'
+                  : ''}
+                {metodoSelecionado !== 'Todos' ? ` para ${metodoSelecionado}` : ''}
+                {buscaCatalogo.trim() ? ` com "${buscaCatalogo.trim()}"` : ''}.
+              </p>
+              {temFiltroAtivo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAbaCatalogo('todas');
+                    setMetodoSelecionado('Todos');
+                    setBuscaCatalogo('');
+                  }}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--borda-forte)',
+                    backgroundColor: 'var(--cartao)',
+                    color: 'var(--nanquim)',
+                    fontSize: '0.82rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Limpar filtros
+                </button>
+              )}
+            </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {receitasFiltradas.map((receita) => {
                 const salva = receitasSalvasIds.includes(receita.id);
                 const avs = receita.avaliacoes ?? [];
@@ -1168,12 +1364,11 @@ function App() {
                     key={receita.id}
                     onClick={() => abrirReceita(receita.id)}
                     style={{
-                      padding: '1.25rem',
-                      border: '1px solid #e5e7eb',
+                      padding: '1rem 1.1rem',
+                      border: '1px solid var(--borda)',
                       borderRadius: '12px',
                       cursor: 'pointer',
-                      backgroundColor: '#fff',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+                      backgroundColor: 'var(--cartao)',
                     }}
                   >
                     <div
@@ -1182,16 +1377,20 @@ function App() {
                         justifyContent: 'space-between',
                         alignItems: 'center',
                         gap: '8px',
-                        flexWrap: 'wrap',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                         <span
                           style={{
-                            fontSize: '0.75rem',
-                            fontWeight: 'bold',
-                            color: '#d97706',
+                            fontSize: '0.7rem',
+                            fontWeight: 600,
+                            color: 'var(--terracota)',
+                            backgroundColor: 'var(--terracota-fundo)',
+                            border: '1px solid var(--terracota-borda)',
+                            padding: '2px 8px',
+                            borderRadius: '999px',
                             textTransform: 'uppercase',
+                            letterSpacing: '0.03em',
                           }}
                         >
                           {receita.metodo}
@@ -1201,10 +1400,10 @@ function App() {
                           <span
                             style={{
                               fontSize: '0.7rem',
-                              backgroundColor: '#f3f4f6',
-                              color: '#4b5563',
-                              padding: '2px 6px',
-                              borderRadius: '10px',
+                              backgroundColor: 'var(--papel-escuro)',
+                              color: 'var(--nanquim-suave)',
+                              padding: '2px 7px',
+                              borderRadius: '999px',
                             }}
                           >
                             Privada
@@ -1216,11 +1415,12 @@ function App() {
                             title={origem ? `Adaptada de ${origem.nome}` : 'Receita adaptada'}
                             style={{
                               fontSize: '0.7rem',
-                              backgroundColor: '#fef3c7',
-                              color: '#92400e',
-                              padding: '2px 6px',
-                              borderRadius: '10px',
-                              fontWeight: 'bold',
+                              backgroundColor: 'transparent',
+                              border: '1px solid var(--terracota-borda)',
+                              color: 'var(--terracota)',
+                              padding: '1px 7px',
+                              borderRadius: '999px',
+                              fontWeight: 600,
                             }}
                           >
                             ↳ Remix
@@ -1231,10 +1431,11 @@ function App() {
                           <span
                             style={{
                               fontSize: '0.7rem',
-                              backgroundColor: '#eff6ff',
-                              color: '#1d4ed8',
-                              padding: '2px 6px',
-                              borderRadius: '10px',
+                              backgroundColor: 'var(--despejo-fundo)',
+                              border: '1px solid var(--despejo-borda)',
+                              color: 'var(--despejo)',
+                              padding: '2px 7px',
+                              borderRadius: '999px',
                             }}
                           >
                             {qtdRemixes} {qtdRemixes === 1 ? 'remix' : 'remixes'}
@@ -1242,39 +1443,84 @@ function App() {
                         )}
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '0.8rem', color: '#6b7280' }}>
-                          por {receita.autor}
-                        </span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            alternarReceitaSalva(receita.id);
-                          }}
-                          style={{
-                            background: salva ? '#fef3c7' : '#fff',
-                            border: salva ? '1px solid #d97706' : '1px solid #d1d5db',
-                            borderRadius: '6px',
-                            padding: '4px 8px',
-                            fontSize: '0.75rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {salva ? '★ Salva' : '☆ Salvar'}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        aria-label={salva ? 'Remover dos salvos' : 'Salvar receita'}
+                        title={salva ? 'Salva' : 'Salvar'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          alternarReceitaSalva(receita.id);
+                        }}
+                        style={{
+                          flexShrink: 0,
+                          background: salva ? 'var(--terracota-fundo)' : 'transparent',
+                          border: salva
+                            ? '1px solid var(--terracota-borda)'
+                            : '1px solid var(--borda)',
+                          color: salva ? 'var(--terracota)' : 'var(--nanquim-suave)',
+                          borderRadius: '8px',
+                          padding: '3px 8px',
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {salva ? '★ Salva' : '☆ Salvar'}
+                      </button>
                     </div>
 
-                    <h3 style={{ margin: '0.4rem 0' }}>{receita.nome}</h3>
+                    <h3
+                      style={{
+                        margin: '0.5rem 0 0.25rem 0',
+                        fontFamily: 'var(--fonte-titulo)',
+                        fontSize: '1.15rem',
+                        fontWeight: 600,
+                        color: 'var(--nanquim)',
+                      }}
+                    >
+                      {receita.nome}
+                    </h3>
 
-                    <p style={{ margin: 0, fontSize: '0.9rem', color: '#4b5563' }}>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontFamily: 'var(--fonte-mono)',
+                        fontSize: '0.79rem',
+                        color: 'var(--nanquim-suave)',
+                      }}
+                    >
                       {receita.cafeGramas}g café • {receita.aguaTotalGramas}g água •{' '}
-                      <strong>
+                      <strong style={{ color: 'var(--nanquim)' }}>
                         1:{Number((receita.aguaTotalGramas / receita.cafeGramas).toFixed(1))}
-                      </strong>{' '}
-                      • {receita.temperaturaC}°C • {receita.etapas.length} etapas
-                      {media ? ` • ★ ${media} (${avs.length})` : ''}
+                      </strong>
+                      {receita.temperaturaC != null && receita.temperaturaC > 0
+                        ? ` • ${receita.temperaturaC}°C`
+                        : ''}
+                      {' '}• {receita.etapas.length} etapas
                     </p>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginTop: '0.5rem',
+                        fontSize: '0.78rem',
+                        color: 'var(--nanquim-sutil)',
+                      }}
+                    >
+                      <span>por {receita.autor}</span>
+                      {media && (
+                        <span
+                          style={{
+                            color: 'var(--terracota)',
+                            fontFamily: 'var(--fonte-mono)',
+                            fontWeight: 600,
+                          }}
+                        >
+                          ★ {media} ({avs.length})
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
               })}

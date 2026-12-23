@@ -16,18 +16,18 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
-        'favicon.svg',
         'favicon.ico',
         'apple-touch-icon-180x180.png',
+        'favicon.jpg',
       ],
-      manifest: {
+      manifest: { 
         id: base,
         name: 'CronoCoffee',
         short_name: 'CronoCoffee',
         description: 'Receitas e cronômetro guiado para café coado.',
         lang: 'pt-BR',
-        theme_color: '#f8f6f2',
-        background_color: '#f8f6f2',
+        theme_color: '#efe9dc',
+        background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',
         start_url: base,
@@ -47,6 +47,7 @@ export default defineConfig({
             src: 'pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
+            purpose: 'any',
           },
           {
             src: 'maskable-icon-512x512.png',

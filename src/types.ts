@@ -24,7 +24,21 @@ export interface Avaliacao {
   data: string; // Ex: "18/12/2026"
 }
 
-export type MetodoCafe = 'V60' | 'Melitta' | 'Prensa Francesa' | 'AeroPress' | 'Chemex';
+export const METODOS_CAFE = [
+  'V60',
+  'Melitta',
+  'UFO Dripper',
+  'Kalita Wave',
+  'Chemex',
+  'Hario Switch',
+  'Origami',
+  'Clever Dripper',
+  'AeroPress',
+  'Prensa Francesa',
+  'Moka (Italiana)',
+] as const;
+
+export type MetodoCafe = (typeof METODOS_CAFE)[number];
 
 export interface Receita {
   id: string;

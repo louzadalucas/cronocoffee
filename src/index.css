@@ -1,80 +1,161 @@
 :root {
+  --papel: #efe9dc;
+  --papel-escuro: #e4dccb;
+  --cartao: #f8f4eb;
+  --nanquim: #1d1a16;
+  --nanquim-suave: #595147;
+  --nanquim-sutil: #82786c;
+  --borda: #d6ccbc;
+  --borda-forte: #b2a592;
+
+  --terracota: #9c4a27;
+  --terracota-fundo: #eedfd3;
+  --terracota-borda: #cca084;
+
+  --despejo: #395d70;
+  --despejo-fundo: #e4edf1;
+  --despejo-borda: #9eb9c7;
+
+  --extracao: #9c4a27;
+
+  --sucesso: #375e43;
+  --sucesso-fundo: #e3ede6;
+  --sucesso-borda: #9fbeaa;
+
+  --perigo: #963029;
+  --perigo-fundo: #f5e5e3;
+  --perigo-borda: #d9a5a0;
+
+  --fonte-titulo: 'Newsreader', Georgia, serif;
+  --fonte-texto: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --fonte-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
   color-scheme: light;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-  color: #1f2937;
-  background-color: #f8f6f2;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
 }
 
-*,
-*::before,
-*::after {
+* {
   box-sizing: border-box;
 }
 
 html,
-body {
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-  background-color: #f8f6f2;
-  color: #1f2937;
-}
-
-body {
-  min-width: 320px;
-  min-height: 100dvh;
-  padding-top: env(safe-area-inset-top);
-  padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  -webkit-tap-highlight-color: transparent;
-}
-
+body,
 #root {
-  width: 100%;
-  min-height: 100dvh;
+  margin: 0;
+  min-height: 100%;
+  background-color: var(--papel);
+  color: var(--nanquim);
+  font-family: var(--fonte-texto);
+  -webkit-font-smoothing: antialiased;
 }
 
+h1,
+h2,
+h3 {
+  font-family: var(--fonte-titulo);
+  color: var(--nanquim);
+  letter-spacing: -0.015em;
+}
+
+button,
 input,
 select,
 textarea {
-  font-family: inherit;
-  color: #111827;
-  background-color: #ffffff;
-  color-scheme: light;
-  max-width: 100%;
+  font-family: var(--fonte-texto);
 }
 
-input::placeholder,
-textarea::placeholder {
-  color: #6b7280;
-  opacity: 1;
+/* Carrossel de métodos no catálogo */
+.filtro-metodos-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 0.85rem;
+  min-width: 0;
 }
 
-input:disabled,
-select:disabled,
-textarea:disabled {
-  color: #6b7280;
-  background-color: #f3f4f6;
+.filtro-metodos-scroll {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  padding: 2px 0 6px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borda-forte) transparent;
 }
 
-button {
-  font-family: inherit;
-  color: #1f2937;
-  background-color: #ffffff;
-  color-scheme: light;
-  touch-action: manipulation;
+.filtro-metodos-scroll::-webkit-scrollbar {
+  height: 5px;
 }
 
-@media (max-width: 600px) {
-  input,
-  select,
-  textarea {
-    font-size: 16px;
+.filtro-metodos-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--borda-forte);
+  border-radius: 999px;
+}
+
+.filtro-metodos-seta {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--borda);
+  background-color: var(--cartao);
+  color: var(--nanquim-suave);
+  font-size: 1.1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.filtro-metodos-seta:hover {
+  border-color: var(--nanquim);
+  color: var(--nanquim);
+  background-color: var(--papel-escuro);
+}
+
+@media (pointer: coarse) {
+  .filtro-metodos-seta {
+    display: none;
   }
+
+  .filtro-metodos-scroll {
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .filtro-metodos-scroll::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Animação suave das ondas no cronômetro circular */
+@keyframes crono-onda-mover {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-110px);
+  }
+}
+
+.crono-onda-frente {
+  animation: crono-onda-mover 2.8s linear infinite;
+}
+
+.crono-onda-fundo {
+  animation: crono-onda-mover 4.2s linear infinite reverse;
+}
+
+.crono-onda-pausada {
+  animation-play-state: paused;
+}
+
+.logo-crono {
+  mix-blend-mode: multiply;
+  filter: brightness(1.08) contrast(1.05);
+  display: block;
 }

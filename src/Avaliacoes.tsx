@@ -9,6 +9,8 @@ interface AvaliacoesProps {
   usuarioId?: string | null;
   autorNome?: string;
   moedorPadrao?: string | null;
+  mostrarTitulo?: boolean;
+  sinalAbrirFormulario?: number;
 }
 
 const TORRAS = [
@@ -27,31 +29,35 @@ const CONFIG_PERFIL: Record<
     cor: string;
     fundo: string;
     borda: string;
+    barra: string;
     dica: string;
   }
 > = {
   acido: {
     rotulo: 'Ácido',
     subrotulo: 'subextraído',
-    cor: '#b45309',
-    fundo: '#fef3c7',
-    borda: '#f59e0b',
+    cor: 'var(--terracota)',
+    fundo: 'var(--terracota-fundo)',
+    borda: 'var(--terracota-borda)',
+    barra: 'var(--terracota)',
     dica: 'Ficou ácido, azedo ou aguado demais? Na próxima, tente afinar levemente a moagem, subir 1–2 °C na água ou aumentar um pouco o tempo de contato.',
   },
   equilibrado: {
     rotulo: 'Equilibrado',
     subrotulo: 'no ponto',
-    cor: '#15803d',
-    fundo: '#f0fdf4',
-    borda: '#4ade80',
+    cor: '#255c3c',
+    fundo: '#edf5ef',
+    borda: '#a5c7b2',
+    barra: '#3f6b50',
     dica: 'Boa extração! Mantenha essa regulagem como referência e anote o grão e o moedor para repetir depois.',
   },
   amargo: {
     rotulo: 'Amargo',
     subrotulo: 'superextraído',
-    cor: '#991b1b',
-    fundo: '#fef2f2',
-    borda: '#f87171',
+    cor: 'var(--perigo)',
+    fundo: 'var(--perigo-fundo)',
+    borda: 'var(--perigo-borda)',
+    barra: 'var(--perigo)',
     dica: 'Ficou amargo, seco ou adstringente? Na próxima, tente engrossar levemente a moagem, baixar 1–2 °C na água ou reduzir a agitação.',
   },
 };
@@ -272,6 +278,17 @@ function gerarSintese(avaliacoes: Avaliacao[]) {
   };
 }
 
+const estiloInputForm = {
+  padding: '9px 10px',
+  borderRadius: '8px',
+  border: '1px solid var(--borda-forte)',
+  backgroundColor: 'var(--papel)',
+  color: 'var(--nanquim)',
+  fontFamily: 'var(--fonte-texto)',
+  fontSize: '0.9rem',
+  colorScheme: 'light' as const,
+};
+
 export function Avaliacoes({
   avaliacoes,
   onAdicionarAvaliacao,
@@ -279,6 +296,8 @@ export function Avaliacoes({
   usuarioId,
   autorNome,
   moedorPadrao,
+  mostrarTitulo = true,
+  sinalAbrirFormulario = 0,
 }: AvaliacoesProps) {
   const [nota, setNota] = useState(5);
   const [perfilExtracao, setPerfilExtracao] = useState<PerfilExtracao | null>(null);
@@ -288,13 +307,20 @@ export function Avaliacoes({
   const [comentario, setComentario] = useState('');
   const [erroForm, setErroForm] = useState('');
   const [publicando, setPublicando] = useState(false);
+  const [mostrarFormulario, setMostrarFormulario] = useState(false);
 
   const [confirmandoExclusaoId, setConfirmandoExclusaoId] = useState<string | number | null>(null);
   const [excluindoId, setExcluindoId] = useState<string | number | null>(null);
 
   useEffect(() => {
-    setMoedorUsado(moedorPadrao ?? '');
+    setMoedorUsado((atual) => (atual ? atual : moedorPadrao ?? ''));
   }, [moedorPadrao]);
+
+  useEffect(() => {
+    if (sinalAbrirFormulario > 0) {
+      setMostrarFormulario(true);
+    }
+  }, [sinalAbrirFormulario]);
 
   const sintese = useMemo(() => gerarSintese(avaliacoes), [avaliacoes]);
 
@@ -328,6 +354,7 @@ export function Avaliacoes({
       setTorra('');
       setMoedorUsado(moedorPadrao ?? '');
       setComentario('');
+      setMostrarFormulario(false);
     } finally {
       setPublicando(false);
     }
@@ -345,20 +372,39 @@ export function Avaliacoes({
   }
 
   return (
-    <div style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid #e5e7eb', textAlign: 'left' }}>
-      <h3 style={{ margin: '0 0 1rem 0' }}>
-        Avaliações da comunidade ({avaliacoes.length})
-      </h3>
+    <div
+      style={{
+        marginTop: mostrarTitulo ? '2rem' : '0.75rem',
+        paddingTop: mostrarTitulo ? '1.5rem' : 0,
+        borderTop: mostrarTitulo ? '1px solid var(--borda)' : 'none',
+        textAlign: 'left',
+        fontFamily: 'var(--fonte-texto)',
+        color: 'var(--nanquim)',
+      }}
+    >
+      {mostrarTitulo && (
+        <h3
+          style={{
+            margin: '0 0 1rem 0',
+            fontFamily: 'var(--fonte-titulo)',
+            fontSize: '1.25rem',
+            fontWeight: 600,
+            color: 'var(--nanquim)',
+          }}
+        >
+          Avaliações da comunidade ({avaliacoes.length})
+        </h3>
+      )}
 
       {/* SÍNTESE DAS AVALIAÇÕES */}
       {sintese && (
         <div
           style={{
-            backgroundColor: '#fffbeb',
-            border: '1px solid #fde68a',
+            backgroundColor: 'var(--cartao)',
+            border: '1px solid var(--borda)',
             borderRadius: '12px',
-            padding: '1rem',
-            marginBottom: '1.25rem',
+            padding: '1rem 1.1rem',
+            marginBottom: '1.15rem',
           }}
         >
           <div
@@ -368,38 +414,58 @@ export function Avaliacoes({
               alignItems: 'center',
               gap: '8px',
               flexWrap: 'wrap',
-              marginBottom: '0.5rem',
+              marginBottom: '0.45rem',
             }}
           >
-            <strong style={{ fontSize: '0.95rem', color: '#92400e' }}>
+            <strong
+              style={{
+                fontFamily: 'var(--fonte-titulo)',
+                fontSize: '1.02rem',
+                fontWeight: 600,
+                color: 'var(--nanquim)',
+              }}
+            >
               Resumo do que dizem sobre esta receita
             </strong>
-            <span style={{ fontSize: '0.9rem', fontWeight: 'bold', color: '#b45309' }}>
+            <span
+              style={{
+                fontFamily: 'var(--fonte-mono)',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                color: 'var(--terracota)',
+              }}
+            >
               ★ {sintese.mediaNota.toFixed(1)} / 5 ({sintese.total})
             </span>
           </div>
 
-          <p style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', color: '#374151' }}>
+          <p style={{ margin: '0 0 0.4rem 0', fontSize: '0.88rem', color: 'var(--nanquim-suave)' }}>
             {sintese.fraseNota} {sintese.resumoExtracao}
           </p>
 
           {sintese.dicaGeral && (
-            <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.82rem', color: '#92400e' }}>
-              💡 {sintese.dicaGeral}
+            <p
+              style={{
+                margin: '0 0 0.75rem 0',
+                fontSize: '0.82rem',
+                color: 'var(--terracota)',
+              }}
+            >
+              {sintese.dicaGeral}
             </p>
           )}
 
           {/* BARRA DO CICLO DA XÍCARA */}
           {sintese.totalComPerfil > 0 && (
-            <div style={{ marginTop: '0.5rem', marginBottom: '0.75rem' }}>
+            <div style={{ marginTop: '0.5rem', marginBottom: '0.8rem' }}>
               <div
                 style={{
                   display: 'flex',
-                  height: '10px',
-                  borderRadius: '6px',
+                  height: '8px',
+                  borderRadius: '999px',
                   overflow: 'hidden',
-                  backgroundColor: '#e5e7eb',
-                  marginBottom: '6px',
+                  backgroundColor: 'var(--papel-escuro)',
+                  marginBottom: '7px',
                 }}
               >
                 {PERFIS_ORDEM.map((perfil) => {
@@ -411,25 +477,34 @@ export function Avaliacoes({
                       key={perfil}
                       style={{
                         width: `${largura}%`,
-                        backgroundColor: CONFIG_PERFIL[perfil].borda,
+                        backgroundColor: CONFIG_PERFIL[perfil].barra,
                       }}
                     />
                   );
                 })}
               </div>
 
-              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '0.78rem', color: '#4b5563' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                  fontFamily: 'var(--fonte-mono)',
+                  fontSize: '0.74rem',
+                  color: 'var(--nanquim-suave)',
+                }}
+              >
                 {PERFIS_ORDEM.map((perfil) => {
                   const qtd = sintese.contagemPerfil[perfil];
                   const pct = Math.round((qtd / sintese.totalComPerfil) * 100);
                   return (
-                    <span key={perfil} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <span key={perfil} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                       <span
                         style={{
                           width: '8px',
                           height: '8px',
                           borderRadius: '50%',
-                          backgroundColor: CONFIG_PERFIL[perfil].borda,
+                          backgroundColor: CONFIG_PERFIL[perfil].barra,
                           display: 'inline-block',
                         }}
                       />
@@ -441,24 +516,61 @@ export function Avaliacoes({
             </div>
           )}
 
-          {/* CONTEXTO MAIS FREQUENTE (TORRA / MOEDOR / GRÃO) */}
-          {(sintese.torraTop || sintese.moedorTop || (sintese.graoTop && sintese.graoTop.count >= 2)) && (
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: sintese.temas.length > 0 ? '0.6rem' : 0 }}>
+          {/* CONTEXTO MAIS FREQUENTE (SEM CARTÕES ANINHADOS) */}
+          {(sintese.torraTop ||
+            sintese.moedorTop ||
+            (sintese.graoTop && sintese.graoTop.count >= 2)) && (
+            <div
+              style={{
+                display: 'flex',
+                gap: '6px',
+                flexWrap: 'wrap',
+                marginBottom: sintese.temas.length > 0 ? '0.6rem' : 0,
+              }}
+            >
               {sintese.torraTop && (
-                <span style={{ fontSize: '0.76rem', backgroundColor: '#fff', border: '1px solid #fde68a', borderRadius: '12px', padding: '2px 8px', color: '#78350f' }}>
-                  Torra mais testada: <strong>{sintese.torraTop.valor}</strong>
+                <span
+                  style={{
+                    fontSize: '0.75rem',
+                    backgroundColor: 'transparent',
+                    border: '1px solid var(--borda-forte)',
+                    borderRadius: '999px',
+                    padding: '2px 9px',
+                    color: 'var(--nanquim-suave)',
+                  }}
+                >
+                  Torra mais testada: <strong style={{ color: 'var(--nanquim)' }}>{sintese.torraTop.valor}</strong>
                   {sintese.torraTop.count > 1 ? ` (${sintese.torraTop.count}x)` : ''}
                 </span>
               )}
               {sintese.moedorTop && (
-                <span style={{ fontSize: '0.76rem', backgroundColor: '#fff', border: '1px solid #fde68a', borderRadius: '12px', padding: '2px 8px', color: '#78350f' }}>
-                  Moedor mais citado: <strong>{sintese.moedorTop.valor}</strong>
+                <span
+                  style={{
+                    fontSize: '0.75rem',
+                    backgroundColor: 'transparent',
+                    border: '1px solid var(--borda-forte)',
+                    borderRadius: '999px',
+                    padding: '2px 9px',
+                    color: 'var(--nanquim-suave)',
+                  }}
+                >
+                  Moedor mais citado: <strong style={{ color: 'var(--nanquim)' }}>{sintese.moedorTop.valor}</strong>
                   {sintese.moedorTop.count > 1 ? ` (${sintese.moedorTop.count}x)` : ''}
                 </span>
               )}
               {sintese.graoTop && sintese.graoTop.count >= 2 && (
-                <span style={{ fontSize: '0.76rem', backgroundColor: '#fff', border: '1px solid #fde68a', borderRadius: '12px', padding: '2px 8px', color: '#78350f' }}>
-                  Grão recorrente: <strong>{sintese.graoTop.valor}</strong> ({sintese.graoTop.count}x)
+                <span
+                  style={{
+                    fontSize: '0.75rem',
+                    backgroundColor: 'transparent',
+                    border: '1px solid var(--borda-forte)',
+                    borderRadius: '999px',
+                    padding: '2px 9px',
+                    color: 'var(--nanquim-suave)',
+                  }}
+                >
+                  Grão recorrente: <strong style={{ color: 'var(--nanquim)' }}>{sintese.graoTop.valor}</strong> (
+                  {sintese.graoTop.count}x)
                 </span>
               )}
             </div>
@@ -467,19 +579,20 @@ export function Avaliacoes({
           {/* TEMAS DETECTADOS NOS COMENTÁRIOS */}
           {sintese.temas.length > 0 && (
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.76rem', color: '#78350f' }}>
+              <span style={{ fontSize: '0.75rem', color: 'var(--nanquim-sutil)' }}>
                 Nos comentários:
               </span>
               {sintese.temas.map((tema) => (
                 <span
                   key={tema.rotulo}
                   style={{
-                    fontSize: '0.75rem',
-                    backgroundColor: '#fef3c7',
-                    color: '#92400e',
-                    borderRadius: '12px',
+                    fontSize: '0.74rem',
+                    backgroundColor: 'var(--terracota-fundo)',
+                    border: '1px solid var(--terracota-borda)',
+                    color: 'var(--terracota)',
+                    borderRadius: '999px',
                     padding: '2px 8px',
-                    fontWeight: 'bold',
+                    fontWeight: 600,
                   }}
                 >
                   {tema.rotulo}
@@ -491,167 +604,243 @@ export function Avaliacoes({
         </div>
       )}
 
-      {/* FORMULÁRIO PARA AVALIAR */}
-      <form
-        onSubmit={handleSubmit}
+      {/* BOTÃO PARA ABRIR / FECHAR FORMULÁRIO */}
+      <div
         style={{
-          backgroundColor: '#f9fafb',
-          padding: '1rem',
-          borderRadius: '10px',
-          border: '1px solid #e5e7eb',
           display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
-          marginBottom: '1.5rem',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '8px',
+          marginBottom: mostrarFormulario ? '0.75rem' : '1rem',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <strong style={{ fontSize: '0.9rem' }}>Sua nota:</strong>
-            {[1, 2, 3, 4, 5].map((estrela) => (
-              <button
-                key={estrela}
-                type="button"
-                onClick={() => setNota(estrela)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  fontSize: '1.5rem',
-                  cursor: 'pointer',
-                  padding: '0 2px',
-                  color: estrela <= nota ? '#f59e0b' : '#d1d5db',
-                }}
-              >
-                ★
-              </button>
-            ))}
-          </div>
-
-          {autorNome && (
-            <span style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-              Publicando como <strong>{autorNome}</strong>
-            </span>
-          )}
-        </div>
-
-        {/* CICLO DA XÍCARA */}
-        <div>
-          <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: 'bold', color: '#374151', marginBottom: '6px' }}>
-            Ciclo da Xícara — como ficou a extração? (opcional)
-          </span>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {PERFIS_ORDEM.map((perfil) => {
-              const cfg = CONFIG_PERFIL[perfil];
-              const ativo = perfilExtracao === perfil;
-              return (
-                <button
-                  key={perfil}
-                  type="button"
-                  onClick={() => setPerfilExtracao(ativo ? null : perfil)}
-                  style={{
-                    flex: 1,
-                    minWidth: '110px',
-                    padding: '8px',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    border: ativo ? `2px solid ${cfg.borda}` : '1px solid #d1d5db',
-                    backgroundColor: ativo ? cfg.fundo : '#fff',
-                    color: ativo ? cfg.cor : '#374151',
-                    fontWeight: ativo ? 'bold' : 'normal',
-                    fontSize: '0.82rem',
-                  }}
-                >
-                  {cfg.rotulo}
-                  <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 'normal', opacity: 0.85 }}>
-                    {cfg.subrotulo}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {perfilExtracao && (
-            <p
-              style={{
-                margin: '8px 0 0 0',
-                padding: '8px 10px',
-                borderRadius: '8px',
-                fontSize: '0.8rem',
-                backgroundColor: CONFIG_PERFIL[perfilExtracao].fundo,
-                color: CONFIG_PERFIL[perfilExtracao].cor,
-                border: `1px solid ${CONFIG_PERFIL[perfilExtracao].borda}`,
-              }}
-            >
-              💡 {CONFIG_PERFIL[perfilExtracao].dica}
-            </p>
-          )}
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-          <input
-            type="text"
-            placeholder="Grão usado (opcional)"
-            value={grao}
-            onChange={(e) => setGrao(e.target.value)}
-            style={{ padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#fff' }}
-          />
-          <select
-            value={torra}
-            onChange={(e) => setTorra(e.target.value)}
-            style={{ padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#fff' }}
-          >
-            <option value="">Torra (opcional)</option>
-            {TORRAS.map((item) => (
-              <option key={item} value={item}>
-                Torra {item}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <input
-          type="text"
-          placeholder="Moedor usado (opcional, ex: Timemore C2)"
-          value={moedorUsado}
-          onChange={(e) => setMoedorUsado(e.target.value)}
-          style={{ padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', backgroundColor: '#fff' }}
-        />
-
-        <textarea
-          rows={2}
-          placeholder="Como ficou o café? Precisou ajustar moagem ou temperatura?"
-          value={comentario}
-          onChange={(e) => setComentario(e.target.value)}
-          style={{ padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', fontFamily: 'sans-serif', resize: 'vertical', backgroundColor: '#fff' }}
-        />
-
-        {erroForm && (
-          <p style={{ margin: 0, fontSize: '0.82rem', color: '#b91c1c', backgroundColor: '#fef2f2', padding: '8px', borderRadius: '6px' }}>
-            {erroForm}
-          </p>
-        )}
-
+        <span style={{ fontSize: '0.84rem', color: 'var(--nanquim-sutil)' }}>
+          {avaliacoes.length === 0
+            ? 'Testou esta receita?'
+            : 'Quer registrar como ficou na sua xícara?'}
+        </span>
         <button
-          type="submit"
-          disabled={publicando}
+          type="button"
+          onClick={() => {
+            setErroForm('');
+            setMostrarFormulario((atual) => !atual);
+          }}
           style={{
-            alignSelf: 'flex-end',
-            padding: '8px 16px',
-            borderRadius: '6px',
-            border: 'none',
-            backgroundColor: '#d97706',
-            color: '#fff',
-            fontWeight: 'bold',
-            cursor: publicando ? 'wait' : 'pointer',
+            padding: '7px 12px',
+            borderRadius: '8px',
+            border: mostrarFormulario ? '1px solid var(--borda-forte)' : 'none',
+            backgroundColor: mostrarFormulario ? 'transparent' : 'var(--nanquim)',
+            color: mostrarFormulario ? 'var(--nanquim-suave)' : 'var(--cartao)',
+            fontWeight: 600,
+            fontSize: '0.82rem',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
           }}
         >
-          {publicando ? 'Publicando...' : 'Publicar avaliação'}
+          {mostrarFormulario ? 'Fechar formulário' : '+ Avaliar receita'}
         </button>
-      </form>
+      </div>
+
+      {/* FORMULÁRIO PARA AVALIAR */}
+      {mostrarFormulario && (
+        <form
+          onSubmit={handleSubmit}
+          style={{
+            backgroundColor: 'var(--cartao)',
+            padding: '1rem',
+            borderRadius: '12px',
+            border: '1px solid var(--borda)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '11px',
+            marginBottom: '1.35rem',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '8px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <strong style={{ fontSize: '0.86rem', color: 'var(--nanquim)', marginRight: '4px' }}>
+                Sua nota:
+              </strong>
+              {[1, 2, 3, 4, 5].map((estrela) => (
+                <button
+                  key={estrela}
+                  type="button"
+                  onClick={() => setNota(estrela)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    fontSize: '1.45rem',
+                    cursor: 'pointer',
+                    padding: '0 2px',
+                    color: estrela <= nota ? 'var(--terracota)' : 'var(--borda-forte)',
+                  }}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
+
+            {autorNome && (
+              <span style={{ fontSize: '0.78rem', color: 'var(--nanquim-sutil)' }}>
+                Publicando como <strong style={{ color: 'var(--nanquim)' }}>{autorNome}</strong>
+              </span>
+            )}
+          </div>
+
+          {/* CICLO DA XÍCARA */}
+          <div>
+            <span
+              style={{
+                display: 'block',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                color: 'var(--nanquim-suave)',
+                marginBottom: '6px',
+              }}
+            >
+              Ciclo da Xícara — como ficou a extração? (opcional)
+            </span>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {PERFIS_ORDEM.map((perfil) => {
+                const cfg = CONFIG_PERFIL[perfil];
+                const ativo = perfilExtracao === perfil;
+                return (
+                  <button
+                    key={perfil}
+                    type="button"
+                    onClick={() => setPerfilExtracao(ativo ? null : perfil)}
+                    style={{
+                      flex: 1,
+                      minWidth: '105px',
+                      padding: '8px',
+                      borderRadius: '8px',
+                      cursor: 'pointer',
+                      border: ativo ? `1.5px solid ${cfg.barra}` : '1px solid var(--borda-forte)',
+                      backgroundColor: ativo ? cfg.fundo : 'var(--papel)',
+                      color: ativo ? cfg.cor : 'var(--nanquim-suave)',
+                      fontWeight: ativo ? 600 : 500,
+                      fontSize: '0.82rem',
+                    }}
+                  >
+                    {cfg.rotulo}
+                    <span
+                      style={{
+                        display: 'block',
+                        fontSize: '0.7rem',
+                        fontWeight: 400,
+                        opacity: 0.85,
+                      }}
+                    >
+                      {cfg.subrotulo}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {perfilExtracao && (
+              <p
+                style={{
+                  margin: '8px 0 0 0',
+                  padding: '2px 0 2px 10px',
+                  fontSize: '0.8rem',
+                  color: CONFIG_PERFIL[perfilExtracao].cor,
+                  borderLeft: `3px solid ${CONFIG_PERFIL[perfilExtracao].barra}`,
+                }}
+              >
+                {CONFIG_PERFIL[perfilExtracao].dica}
+              </p>
+            )}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <input
+              type="text"
+              placeholder="Grão usado (opcional)"
+              value={grao}
+              onChange={(e) => setGrao(e.target.value)}
+              style={estiloInputForm}
+            />
+            <select
+              value={torra}
+              onChange={(e) => setTorra(e.target.value)}
+              style={estiloInputForm}
+            >
+              <option value="">Torra (opcional)</option>
+              {TORRAS.map((item) => (
+                <option key={item} value={item}>
+                  Torra {item}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <input
+            type="text"
+            placeholder="Moedor usado (opcional, ex: Timemore C2)"
+            value={moedorUsado}
+            onChange={(e) => setMoedorUsado(e.target.value)}
+            style={estiloInputForm}
+          />
+
+          <textarea
+            rows={2}
+            placeholder="Como ficou o café? Precisou ajustar moagem ou temperatura?"
+            value={comentario}
+            onChange={(e) => setComentario(e.target.value)}
+            style={{
+              ...estiloInputForm,
+              resize: 'vertical',
+            }}
+          />
+
+          {erroForm && (
+            <p
+              style={{
+                margin: 0,
+                fontSize: '0.82rem',
+                color: 'var(--perigo)',
+                backgroundColor: 'var(--perigo-fundo)',
+                border: '1px solid var(--perigo-borda)',
+                padding: '8px 10px',
+                borderRadius: '8px',
+              }}
+            >
+              {erroForm}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={publicando}
+            style={{
+              alignSelf: 'flex-end',
+              padding: '8px 16px',
+              borderRadius: '8px',
+              border: 'none',
+              backgroundColor: 'var(--nanquim)',
+              color: 'var(--cartao)',
+              fontWeight: 600,
+              fontSize: '0.85rem',
+              cursor: publicando ? 'wait' : 'pointer',
+            }}
+          >
+            {publicando ? 'Publicando...' : 'Publicar avaliação'}
+          </button>
+        </form>
+      )}
 
       {/* LISTA DE AVALIAÇÕES */}
       {avaliacoes.length === 0 ? (
-        <p style={{ color: '#6b7280', fontSize: '0.9rem', textAlign: 'center' }}>
+        <p style={{ color: 'var(--nanquim-sutil)', fontSize: '0.9rem', textAlign: 'center' }}>
           Nenhuma avaliação ainda. Seja o primeiro a testar e comentar!
         </p>
       ) : (
@@ -667,51 +856,100 @@ export function Avaliacoes({
             return (
               <div
                 key={av.id}
-                style={{ padding: '1rem', border: '1px solid #e5e7eb', borderRadius: '8px', backgroundColor: '#fff' }}
+                style={{
+                  padding: '1rem 1.1rem',
+                  border: '1px solid var(--borda)',
+                  borderRadius: '12px',
+                  backgroundColor: 'var(--cartao)',
+                }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <strong>{av.autor}</strong>
-                  <span style={{ color: '#f59e0b', letterSpacing: '1px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '6px',
+                    gap: '8px',
+                  }}
+                >
+                  <strong style={{ color: 'var(--nanquim)', fontSize: '0.94rem' }}>
+                    {av.autor}
+                  </strong>
+                  <span style={{ color: 'var(--terracota)', letterSpacing: '1px', fontSize: '0.92rem' }}>
                     {'★'.repeat(av.nota)}
-                    {'☆'.repeat(5 - av.nota)}
+                    <span style={{ color: 'var(--borda-forte)' }}>{'☆'.repeat(5 - av.nota)}</span>
                   </span>
                 </div>
 
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: av.comentario ? '6px' : '4px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '6px',
+                    flexWrap: 'wrap',
+                    marginBottom: av.comentario ? '7px' : '4px',
+                  }}
+                >
                   {cfgPerfil && (
                     <span
                       style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 'bold',
+                        fontSize: '0.73rem',
+                        fontWeight: 600,
                         color: cfgPerfil.cor,
                         backgroundColor: cfgPerfil.fundo,
                         border: `1px solid ${cfgPerfil.borda}`,
                         padding: '2px 8px',
-                        borderRadius: '12px',
+                        borderRadius: '999px',
                       }}
                     >
                       {cfgPerfil.rotulo}
                     </span>
                   )}
                   {av.grao && (
-                    <span style={{ fontSize: '0.75rem', color: '#92400e', backgroundColor: '#fef3c7', padding: '2px 8px', borderRadius: '12px' }}>
-                      ☕ {av.grao}
+                    <span
+                      style={{
+                        fontSize: '0.73rem',
+                        color: 'var(--terracota)',
+                        border: '1px solid var(--terracota-borda)',
+                        backgroundColor: 'transparent',
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                      }}
+                    >
+                      {av.grao}
                     </span>
                   )}
                   {av.torra && (
-                    <span style={{ fontSize: '0.75rem', color: '#374151', backgroundColor: '#f3f4f6', padding: '2px 8px', borderRadius: '12px' }}>
+                    <span
+                      style={{
+                        fontSize: '0.73rem',
+                        color: 'var(--nanquim-suave)',
+                        border: '1px solid var(--borda)',
+                        backgroundColor: 'var(--papel)',
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                      }}
+                    >
                       Torra {av.torra}
                     </span>
                   )}
                   {av.moedorUsado && (
-                    <span style={{ fontSize: '0.75rem', color: '#374151', backgroundColor: '#f3f4f6', padding: '2px 8px', borderRadius: '12px' }}>
+                    <span
+                      style={{
+                        fontSize: '0.73rem',
+                        color: 'var(--nanquim-suave)',
+                        border: '1px solid var(--borda)',
+                        backgroundColor: 'var(--papel)',
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                      }}
+                    >
                       Moedor: {av.moedorUsado}
                     </span>
                   )}
                 </div>
 
                 {av.comentario && (
-                  <p style={{ margin: '4px 0', fontSize: '0.95rem', color: '#374151' }}>
+                  <p style={{ margin: '4px 0', fontSize: '0.92rem', color: 'var(--nanquim)', lineHeight: 1.45 }}>
                     {av.comentario}
                   </p>
                 )}
@@ -722,20 +960,28 @@ export function Avaliacoes({
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     gap: '8px',
-                    marginTop: '6px',
+                    marginTop: '7px',
                     flexWrap: 'wrap',
                   }}
                 >
-                  <span style={{ fontSize: '0.75rem', color: '#9ca3af' }}>{av.data}</span>
+                  <span
+                    style={{
+                      fontFamily: 'var(--fonte-mono)',
+                      fontSize: '0.74rem',
+                      color: 'var(--nanquim-sutil)',
+                    }}
+                  >
+                    {av.data}
+                  </span>
 
                   {podeExcluir && !confirmando && (
                     <button
                       type="button"
                       onClick={() => setConfirmandoExclusaoId(av.id)}
                       style={{
-                        background: 'none',
-                        border: '1px solid #fecaca',
-                        color: '#b91c1c',
+                        background: 'transparent',
+                        border: '1px solid var(--perigo-borda)',
+                        color: 'var(--perigo)',
                         borderRadius: '6px',
                         padding: '3px 8px',
                         fontSize: '0.74rem',
@@ -748,19 +994,21 @@ export function Avaliacoes({
 
                   {podeExcluir && confirmando && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ fontSize: '0.74rem', color: '#991b1b' }}>Excluir avaliação?</span>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--perigo)' }}>
+                        Excluir avaliação?
+                      </span>
                       <button
                         type="button"
                         disabled={excluindo}
                         onClick={() => handleConfirmarExclusao(av.id)}
                         style={{
-                          background: '#dc2626',
+                          background: 'var(--perigo)',
                           border: 'none',
-                          color: '#fff',
+                          color: 'var(--cartao)',
                           borderRadius: '6px',
                           padding: '3px 8px',
                           fontSize: '0.74rem',
-                          fontWeight: 'bold',
+                          fontWeight: 600,
                           cursor: excluindo ? 'wait' : 'pointer',
                         }}
                       >
@@ -771,8 +1019,9 @@ export function Avaliacoes({
                         disabled={excluindo}
                         onClick={() => setConfirmandoExclusaoId(null)}
                         style={{
-                          background: '#fff',
-                          border: '1px solid #d1d5db',
+                          background: 'transparent',
+                          border: '1px solid var(--borda-forte)',
+                          color: 'var(--nanquim-suave)',
                           borderRadius: '6px',
                           padding: '3px 8px',
                           fontSize: '0.74rem',

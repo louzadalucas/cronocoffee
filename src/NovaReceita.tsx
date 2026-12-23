@@ -1,14 +1,7 @@
 import { useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
+import { METODOS_CAFE } from './types';
 import type { Etapa, MetodoCafe, Receita } from './types';
-
-const METODOS: MetodoCafe[] = [
-  'V60',
-  'Melitta',
-  'Prensa Francesa',
-  'AeroPress',
-  'Chemex',
-];
 
 const estiloCampo: CSSProperties = {
   width: '100%',
@@ -16,18 +9,25 @@ const estiloCampo: CSSProperties = {
   boxSizing: 'border-box',
   padding: '10px 12px',
   borderRadius: '8px',
-  border: '1px solid #cbd5e1',
-  backgroundColor: '#ffffff',
-  color: '#111827',
+  border: '1px solid var(--borda-forte)',
+  backgroundColor: 'var(--cartao)',
+  color: 'var(--nanquim)',
   colorScheme: 'light',
-  fontSize: '1rem',
-  lineHeight: 1.3,
+  fontFamily: 'var(--fonte-texto)',
+  fontSize: '0.96rem',
+  lineHeight: 1.35,
+};
+
+const estiloCampoInterno: CSSProperties = {
+  ...estiloCampo,
+  backgroundColor: 'var(--papel)',
 };
 
 const estiloInputStepper: CSSProperties = {
-  ...estiloCampo,
+  ...estiloCampoInterno,
   textAlign: 'center',
-  fontWeight: 700,
+  fontFamily: 'var(--fonte-mono)',
+  fontWeight: 600,
   padding: '10px 6px',
 };
 
@@ -37,21 +37,22 @@ const estiloBotaoStepper: CSSProperties = {
   height: '44px',
   padding: '0 8px',
   borderRadius: '8px',
-  border: '1px solid #cbd5e1',
-  backgroundColor: '#f8fafc',
-  color: '#111827',
-  fontSize: '0.95rem',
-  fontWeight: 700,
+  border: '1px solid var(--borda-forte)',
+  backgroundColor: 'var(--papel-escuro)',
+  color: 'var(--nanquim)',
+  fontFamily: 'var(--fonte-mono)',
+  fontSize: '0.88rem',
+  fontWeight: 600,
   cursor: 'pointer',
 };
 
 const estiloLabel: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '4px',
-  fontSize: '0.88rem',
-  fontWeight: 600,
-  color: '#374151',
+  gap: '5px',
+  fontSize: '0.85rem',
+  fontWeight: 500,
+  color: 'var(--nanquim-suave)',
   minWidth: 0,
 };
 
@@ -160,7 +161,7 @@ export function NovaReceita({
     receitaReferencia ? String(receitaReferencia.aguaTotalGramas) : '250'
   );
   const [temperaturaC, setTemperaturaC] = useState(
-  receitaReferencia?.temperaturaC != null ? String(receitaReferencia.temperaturaC) : ''
+    receitaReferencia?.temperaturaC != null ? String(receitaReferencia.temperaturaC) : ''
   );
   const [moagem, setMoagem] = useState(receitaReferencia?.moagem ?? 'Média');
   const [publica, setPublica] = useState(
@@ -395,11 +396,8 @@ export function NovaReceita({
     <div
       style={{
         colorScheme: 'light',
-        color: '#1f2937',
-        backgroundColor: '#ffffff',
-        border: '1px solid #e5e7eb',
-        borderRadius: '14px',
-        padding: '1rem',
+        color: 'var(--nanquim)',
+        fontFamily: 'var(--fonte-texto)',
         boxSizing: 'border-box',
       }}
     >
@@ -408,20 +406,34 @@ export function NovaReceita({
           type="button"
           onClick={onCancelar}
           style={{
-            backgroundColor: '#ffffff',
-            color: '#1f2937',
-            border: '1px solid #cbd5e1',
+            background: 'transparent',
+            color: 'var(--nanquim-suave)',
+            border: '1px solid var(--borda-forte)',
             borderRadius: '8px',
-            padding: '8px 12px',
+            padding: '6px 12px',
             cursor: 'pointer',
-            fontSize: '0.9rem',
+            fontSize: '0.84rem',
+            fontFamily: 'var(--fonte-texto)',
           }}
         >
-          ← {modoEdicao ? 'Voltar' : receitaBase ? 'Voltar para a receita original' : 'Voltar ao catálogo'}
+          ←{' '}
+          {modoEdicao
+            ? 'Voltar'
+            : receitaBase
+            ? 'Voltar para a receita original'
+            : 'Voltar ao catálogo'}
         </button>
       </div>
 
-      <h2 style={{ margin: '0 0 0.75rem 0', color: '#111827' }}>
+      <h2
+        style={{
+          margin: '0 0 0.85rem 0',
+          fontFamily: 'var(--fonte-titulo)',
+          fontSize: '1.5rem',
+          fontWeight: 600,
+          color: 'var(--nanquim)',
+        }}
+      >
         {modoEdicao
           ? 'Editar receita'
           : receitaBase
@@ -432,13 +444,13 @@ export function NovaReceita({
       {!modoEdicao && receitaBase && (
         <div
           style={{
-            backgroundColor: '#fef3c7',
-            border: '1px solid #f59e0b',
+            backgroundColor: 'var(--terracota-fundo)',
+            border: '1px solid var(--terracota-borda)',
             borderRadius: '10px',
             padding: '10px 12px',
-            marginBottom: '1rem',
-            fontSize: '0.85rem',
-            color: '#92400e',
+            marginBottom: '1.1rem',
+            fontSize: '0.84rem',
+            color: 'var(--terracota)',
           }}
         >
           ↳ Você está criando uma variação de <strong>{receitaBase.nome}</strong> (por{' '}
@@ -472,7 +484,7 @@ export function NovaReceita({
               onChange={(e) => setMetodo(e.target.value as MetodoCafe)}
               style={estiloCampo}
             >
-              {METODOS.map((item) => (
+              {METODOS_CAFE.map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>
@@ -492,13 +504,13 @@ export function NovaReceita({
           </label>
         </div>
 
-        {/* QUANTIDADES PRINCIPAIS */}
+        {/* QUANTIDADES PRINCIPAIS — CARTÃO ÚNICO */}
         <div
           style={{
-            backgroundColor: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            backgroundColor: 'var(--cartao)',
+            border: '1px solid var(--borda)',
             borderRadius: '12px',
-            padding: '12px',
+            padding: '1rem',
             display: 'flex',
             flexDirection: 'column',
             gap: '12px',
@@ -567,7 +579,7 @@ export function NovaReceita({
           </div>
 
           <div style={estiloLabel}>
-            <span>Temperatura (°C)</span>
+            <span>Temperatura (°C, opcional)</span>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button
                 type="button"
@@ -583,7 +595,7 @@ export function NovaReceita({
                 value={temperaturaC}
                 onFocus={(e) => e.currentTarget.select()}
                 onChange={(e) => setTemperaturaC(e.target.value)}
-                placeholder="92"
+                placeholder="opcional"
                 style={estiloInputStepper}
               />
               <button
@@ -604,16 +616,24 @@ export function NovaReceita({
               alignItems: 'center',
               gap: '8px',
               flexWrap: 'wrap',
-              fontSize: '0.84rem',
-              color: '#374151',
-              paddingTop: '4px',
-              borderTop: '1px solid #e2e8f0',
+              fontSize: '0.82rem',
+              color: 'var(--nanquim-suave)',
+              paddingTop: '10px',
+              borderTop: '1px solid var(--borda)',
             }}
           >
             <span>
               {proporcaoPreview ? (
                 <>
-                  Proporção atual: <strong style={{ color: '#111827' }}>1:{proporcaoPreview}</strong>
+                  Proporção atual:{' '}
+                  <strong
+                    style={{
+                      color: 'var(--nanquim)',
+                      fontFamily: 'var(--fonte-mono)',
+                    }}
+                  >
+                    1:{proporcaoPreview}
+                  </strong>
                 </>
               ) : (
                 'Preencha café e água para ver a proporção'
@@ -621,14 +641,23 @@ export function NovaReceita({
             </span>
 
             {somaAguaEtapas > 0 && aguaTotalAlvo > 0 && aguaRestante === 0 && (
-              <span style={{ fontSize: '0.8rem', color: '#15803d', fontWeight: 600 }}>
+              <span
+                style={{
+                  fontSize: '0.78rem',
+                  fontFamily: 'var(--fonte-mono)',
+                  color: '#255c3c',
+                  fontWeight: 600,
+                }}
+              >
                 ✓ Soma das etapas bate ({somaAguaEtapas}g)
               </span>
             )}
 
             {somaAguaEtapas > 0 && aguaTotalAlvo > 0 && aguaRestante > 0 && (
-              <span style={{ fontSize: '0.8rem', color: '#1d4ed8' }}>
-                Faltam distribuir <strong>{aguaRestante}g</strong> nas etapas
+              <span style={{ fontSize: '0.78rem', color: 'var(--despejo)' }}>
+                Faltam distribuir{' '}
+                <strong style={{ fontFamily: 'var(--fonte-mono)' }}>{aguaRestante}g</strong> nas
+                etapas
               </span>
             )}
 
@@ -637,12 +666,13 @@ export function NovaReceita({
                 type="button"
                 onClick={() => setAguaTotalGramas(String(somaAguaEtapas))}
                 style={{
-                  backgroundColor: '#eff6ff',
-                  border: '1px solid #93c5fd',
+                  backgroundColor: 'var(--despejo-fundo)',
+                  border: '1px solid var(--despejo-borda)',
                   borderRadius: '6px',
                   padding: '5px 9px',
-                  fontSize: '0.8rem',
-                  color: '#1d4ed8',
+                  fontSize: '0.78rem',
+                  fontFamily: 'var(--fonte-mono)',
+                  color: 'var(--despejo)',
                   cursor: 'pointer',
                   fontWeight: 600,
                 }}
@@ -658,37 +688,59 @@ export function NovaReceita({
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            fontSize: '0.88rem',
-            color: '#374151',
+            fontSize: '0.86rem',
+            color: 'var(--nanquim-suave)',
           }}
         >
           <input
             type="checkbox"
             checked={publica}
             onChange={(e) => setPublica(e.target.checked)}
-            style={{ width: '18px', height: '18px', accentColor: '#d97706', flexShrink: 0 }}
+            style={{
+              width: '18px',
+              height: '18px',
+              accentColor: 'var(--terracota)',
+              flexShrink: 0,
+            }}
           />
           Deixar esta receita pública no catálogo da comunidade
         </label>
 
         {/* ETAPAS */}
-        <div style={{ marginTop: '0.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
-            <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#111827' }}>
+        <div style={{ marginTop: '0.4rem' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '8px',
+              flexWrap: 'wrap',
+              marginBottom: '0.75rem',
+            }}
+          >
+            <h3
+              style={{
+                margin: 0,
+                fontFamily: 'var(--fonte-titulo)',
+                fontSize: '1.2rem',
+                fontWeight: 600,
+                color: 'var(--nanquim)',
+              }}
+            >
               Etapas ({etapas.length})
             </h3>
             <button
               type="button"
               onClick={adicionarEtapa}
               style={{
-                backgroundColor: '#fffbeb',
-                border: '1px solid #d97706',
-                color: '#92400e',
+                backgroundColor: 'var(--terracota-fundo)',
+                border: '1px solid var(--terracota-borda)',
+                color: 'var(--terracota)',
                 borderRadius: '8px',
                 padding: '7px 12px',
                 cursor: 'pointer',
-                fontSize: '0.85rem',
-                fontWeight: 700,
+                fontSize: '0.84rem',
+                fontWeight: 600,
               }}
             >
               + Adicionar etapa
@@ -732,17 +784,32 @@ export function NovaReceita({
                   key={etapa.uid}
                   style={{
                     padding: '1rem',
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid var(--borda)',
                     borderRadius: '12px',
-                    backgroundColor: '#f8fafc',
+                    backgroundColor: 'var(--cartao)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '10px',
-                    color: '#1f2937',
+                    color: 'var(--nanquim)',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                    <strong style={{ fontSize: '0.92rem', color: '#111827' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <strong
+                      style={{
+                        fontFamily: 'var(--fonte-mono)',
+                        fontSize: '0.82rem',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.04em',
+                        color: 'var(--terracota)',
+                      }}
+                    >
                       Etapa {index + 1}
                     </strong>
 
@@ -755,11 +822,11 @@ export function NovaReceita({
                         style={{
                           padding: '4px 10px',
                           borderRadius: '6px',
-                          border: '1px solid #cbd5e1',
-                          backgroundColor: '#ffffff',
-                          color: '#111827',
+                          border: '1px solid var(--borda-forte)',
+                          backgroundColor: 'transparent',
+                          color: 'var(--nanquim)',
                           cursor: index === 0 ? 'not-allowed' : 'pointer',
-                          opacity: index === 0 ? 0.4 : 1,
+                          opacity: index === 0 ? 0.35 : 1,
                         }}
                       >
                         ↑
@@ -772,11 +839,11 @@ export function NovaReceita({
                         style={{
                           padding: '4px 10px',
                           borderRadius: '6px',
-                          border: '1px solid #cbd5e1',
-                          backgroundColor: '#ffffff',
-                          color: '#111827',
+                          border: '1px solid var(--borda-forte)',
+                          backgroundColor: 'transparent',
+                          color: 'var(--nanquim)',
                           cursor: index === etapas.length - 1 ? 'not-allowed' : 'pointer',
-                          opacity: index === etapas.length - 1 ? 0.4 : 1,
+                          opacity: index === etapas.length - 1 ? 0.35 : 1,
                         }}
                       >
                         ↓
@@ -788,12 +855,12 @@ export function NovaReceita({
                         style={{
                           padding: '4px 10px',
                           borderRadius: '6px',
-                          border: '1px solid #fecaca',
-                          backgroundColor: '#ffffff',
-                          color: '#b91c1c',
+                          border: '1px solid var(--perigo-borda)',
+                          backgroundColor: 'transparent',
+                          color: 'var(--perigo)',
                           cursor: etapas.length <= 1 ? 'not-allowed' : 'pointer',
-                          opacity: etapas.length <= 1 ? 0.4 : 1,
-                          fontSize: '0.8rem',
+                          opacity: etapas.length <= 1 ? 0.35 : 1,
+                          fontSize: '0.78rem',
                         }}
                       >
                         Remover
@@ -806,7 +873,7 @@ export function NovaReceita({
                     value={etapa.titulo}
                     onChange={(e) => atualizarEtapa(etapa.uid, 'titulo', e.target.value)}
                     placeholder="Título (ex: Primeiro despejo)"
-                    style={estiloCampo}
+                    style={estiloCampoInterno}
                   />
 
                   <textarea
@@ -815,7 +882,7 @@ export function NovaReceita({
                     onChange={(e) => atualizarEtapa(etapa.uid, 'instrucao', e.target.value)}
                     placeholder="Instrução para essa etapa"
                     style={{
-                      ...estiloCampo,
+                      ...estiloCampoInterno,
                       resize: 'vertical',
                     }}
                   />
@@ -931,10 +998,11 @@ export function NovaReceita({
                             marginTop: '2px',
                             padding: '3px 8px',
                             borderRadius: '6px',
-                            border: '1px solid #93c5fd',
-                            backgroundColor: '#eff6ff',
-                            color: '#1d4ed8',
-                            fontSize: '0.75rem',
+                            border: '1px solid var(--despejo-borda)',
+                            backgroundColor: 'var(--despejo-fundo)',
+                            color: 'var(--despejo)',
+                            fontFamily: 'var(--fonte-mono)',
+                            fontSize: '0.73rem',
                             fontWeight: 600,
                             cursor: 'pointer',
                           }}
@@ -947,24 +1015,25 @@ export function NovaReceita({
                     </div>
                   </div>
 
+                  {/* JANELA DE DESPEJO SEM CAIXA ANINHADA */}
                   {!etapa.ehBypass ? (
                     <div
                       style={{
-                        backgroundColor: podeConfigurarDespejo ? '#eff6ff' : '#f1f5f9',
-                        border: podeConfigurarDespejo ? '1px solid #bfdbfe' : '1px solid #cbd5e1',
-                        borderRadius: '8px',
-                        padding: '10px',
+                        borderTop: '1px dashed var(--borda-forte)',
+                        paddingTop: '10px',
+                        marginTop: '2px',
                       }}
                     >
                       <label
                         style={{
                           ...estiloLabel,
                           fontSize: '0.82rem',
-                          color: podeConfigurarDespejo ? '#1e3a8a' : '#4b5563',
+                          color: podeConfigurarDespejo ? 'var(--despejo)' : 'var(--nanquim-sutil)',
                         }}
                       >
                         <span>
-                          <strong>Janela de despejo</strong> — terminar de jogar a água em quantos segundos? (opcional)
+                          <strong>Janela de despejo</strong> — terminar de jogar a água em quantos
+                          segundos? (opcional)
                         </span>
                         <input
                           type="text"
@@ -981,10 +1050,15 @@ export function NovaReceita({
                               : 'Defina duração e água (> 0) acima'
                           }
                           style={{
-                            ...estiloCampo,
-                            border: podeConfigurarDespejo ? '1px solid #93c5fd' : '1px solid #cbd5e1',
-                            backgroundColor: podeConfigurarDespejo ? '#ffffff' : '#e5e7eb',
-                            color: podeConfigurarDespejo ? '#111827' : '#6b7280',
+                            ...estiloCampoInterno,
+                            fontFamily: 'var(--fonte-mono)',
+                            border: podeConfigurarDespejo
+                              ? '1px solid var(--despejo-borda)'
+                              : '1px solid var(--borda)',
+                            backgroundColor: podeConfigurarDespejo
+                              ? 'var(--papel)'
+                              : 'var(--papel-escuro)',
+                            color: podeConfigurarDespejo ? 'var(--nanquim)' : 'var(--nanquim-sutil)',
                             cursor: podeConfigurarDespejo ? 'text' : 'not-allowed',
                           }}
                         />
@@ -992,37 +1066,40 @@ export function NovaReceita({
 
                       {atalhosDespejo.length > 0 && (
                         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
-                          {atalhosDespejo.map((atalho) => (
-                            <button
-                              key={atalho.valor}
-                              type="button"
-                              onClick={() =>
-                                atualizarEtapa(
-                                  etapa.uid,
-                                  'tempoDespejoSegundos',
-                                  String(atalho.valor)
-                                )
-                              }
-                              style={{
-                                padding: '4px 8px',
-                                borderRadius: '6px',
-                                border:
-                                  etapa.tempoDespejoSegundos === String(atalho.valor)
-                                    ? '2px solid #2563eb'
-                                    : '1px solid #93c5fd',
-                                backgroundColor:
-                                  etapa.tempoDespejoSegundos === String(atalho.valor)
-                                    ? '#dbeafe'
-                                    : '#ffffff',
-                                color: '#1e3a8a',
-                                fontSize: '0.76rem',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {atalho.rotulo}
-                            </button>
-                          ))}
+                          {atalhosDespejo.map((atalho) => {
+                            const selecionado =
+                              etapa.tempoDespejoSegundos === String(atalho.valor);
+                            return (
+                              <button
+                                key={atalho.valor}
+                                type="button"
+                                onClick={() =>
+                                  atualizarEtapa(
+                                    etapa.uid,
+                                    'tempoDespejoSegundos',
+                                    String(atalho.valor)
+                                  )
+                                }
+                                style={{
+                                  padding: '4px 8px',
+                                  borderRadius: '6px',
+                                  border: selecionado
+                                    ? '1.5px solid var(--despejo)'
+                                    : '1px solid var(--despejo-borda)',
+                                  backgroundColor: selecionado
+                                    ? 'var(--despejo-fundo)'
+                                    : 'transparent',
+                                  color: 'var(--despejo)',
+                                  fontFamily: 'var(--fonte-mono)',
+                                  fontSize: '0.74rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {atalho.rotulo}
+                              </button>
+                            );
+                          })}
                           {etapa.tempoDespejoSegundos.trim() !== '' && (
                             <button
                               type="button"
@@ -1032,10 +1109,10 @@ export function NovaReceita({
                               style={{
                                 padding: '4px 8px',
                                 borderRadius: '6px',
-                                border: '1px solid #cbd5e1',
-                                backgroundColor: '#ffffff',
-                                color: '#4b5563',
-                                fontSize: '0.76rem',
+                                border: '1px solid var(--borda-forte)',
+                                backgroundColor: 'transparent',
+                                color: 'var(--nanquim-suave)',
+                                fontSize: '0.74rem',
                                 cursor: 'pointer',
                               }}
                             >
@@ -1046,35 +1123,70 @@ export function NovaReceita({
                       )}
 
                       {!podeConfigurarDespejo ? (
-                        <span style={{ display: 'block', fontSize: '0.75rem', color: '#4b5563', marginTop: '6px' }}>
-                          Preencha Duração e Água nesta etapa (maiores que 0) para ativar a janela de despejo.
+                        <span
+                          style={{
+                            display: 'block',
+                            fontSize: '0.75rem',
+                            color: 'var(--nanquim-sutil)',
+                            marginTop: '6px',
+                          }}
+                        >
+                          Preencha Duração e Água nesta etapa (maiores que 0) para ativar a janela
+                          de despejo.
                         </span>
                       ) : previewDespejoValido ? (
-                        <span style={{ display: 'block', fontSize: '0.78rem', color: '#1d4ed8', marginTop: '6px' }}>
+                        <span
+                          style={{
+                            display: 'block',
+                            fontSize: '0.77rem',
+                            color: 'var(--despejo)',
+                            marginTop: '6px',
+                          }}
+                        >
                           {despejoNumPreview < duracaoNumPreview
                             ? `Despeja nos primeiros ${despejoNumPreview}s (até marcar ${duracaoNumPreview - despejoNumPreview}s no timer) e aguarda drenar por ${duracaoNumPreview - despejoNumPreview}s.`
                             : `Despejo contínuo durante os ${duracaoNumPreview}s da etapa.`}
                         </span>
                       ) : (
-                        <span style={{ display: 'block', fontSize: '0.75rem', color: '#2563eb', marginTop: '6px' }}>
+                        <span
+                          style={{
+                            display: 'block',
+                            fontSize: '0.75rem',
+                            color: 'var(--nanquim-sutil)',
+                            marginTop: '6px',
+                          }}
+                        >
                           Se deixar em branco, o timer mostra apenas o tempo total da etapa.
                         </span>
                       )}
                     </div>
                   ) : (
-                    <span style={{ fontSize: '0.78rem', color: '#4b5563' }}>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--nanquim-sutil)' }}>
                       Etapas de Bypass não usam janela de despejo.
                     </span>
                   )}
 
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: '#374151' }}>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      fontSize: '0.84rem',
+                      color: 'var(--nanquim-suave)',
+                    }}
+                  >
                     <input
                       type="checkbox"
                       checked={etapa.ehBypass}
                       onChange={(e) =>
                         atualizarEtapa(etapa.uid, 'ehBypass', e.target.checked)
                       }
-                      style={{ width: '18px', height: '18px', accentColor: '#d97706', flexShrink: 0 }}
+                      style={{
+                        width: '18px',
+                        height: '18px',
+                        accentColor: 'var(--terracota)',
+                        flexShrink: 0,
+                      }}
                     />
                     Esta etapa é um Bypass (água adicionada direto na jarra)
                   </label>
@@ -1088,12 +1200,12 @@ export function NovaReceita({
           <p
             style={{
               margin: 0,
-              color: '#b91c1c',
-              backgroundColor: '#fef2f2',
-              border: '1px solid #fecaca',
+              color: 'var(--perigo)',
+              backgroundColor: 'var(--perigo-fundo)',
+              border: '1px solid var(--perigo-borda)',
               padding: '10px 12px',
               borderRadius: '8px',
-              fontSize: '0.88rem',
+              fontSize: '0.86rem',
             }}
           >
             {erro}
@@ -1110,10 +1222,11 @@ export function NovaReceita({
               padding: '12px 18px',
               borderRadius: '8px',
               border: 'none',
-              backgroundColor: '#d97706',
-              color: '#ffffff',
-              fontWeight: 'bold',
-              fontSize: '1rem',
+              backgroundColor: 'var(--nanquim)',
+              color: 'var(--cartao)',
+              fontFamily: 'var(--fonte-texto)',
+              fontWeight: 600,
+              fontSize: '0.96rem',
               cursor: salvando ? 'wait' : 'pointer',
             }}
           >
@@ -1133,10 +1246,11 @@ export function NovaReceita({
             style={{
               padding: '12px 16px',
               borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: '#ffffff',
-              color: '#1f2937',
-              fontSize: '0.95rem',
+              border: '1px solid var(--borda-forte)',
+              backgroundColor: 'transparent',
+              color: 'var(--nanquim-suave)',
+              fontFamily: 'var(--fonte-texto)',
+              fontSize: '0.92rem',
               cursor: 'pointer',
             }}
           >

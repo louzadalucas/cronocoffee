@@ -69,25 +69,85 @@ export function Auth() {
     setMensagem('');
   }
 
-  return (
-    <div style={{ maxWidth: '380px', margin: '3rem auto', padding: '2rem', border: '1px solid #e5e7eb', borderRadius: '12px' }}>
-      <h1 style={{ margin: '0 0 0.25rem 0', textAlign: 'center' }}>CronoCoffee</h1>
-      <p style={{ margin: '0 0 1.5rem 0', textAlign: 'center', color: '#6b7280', fontSize: '0.9rem' }}>
-        {modo === 'entrar' ? 'Entre para acessar suas receitas e preparos' : 'Crie sua conta na comunidade'}
-      </p>
+  const estiloInput = {
+    padding: '10px 12px',
+    borderRadius: '8px',
+    border: '1px solid var(--borda-forte)',
+    backgroundColor: 'var(--cartao)',
+    color: 'var(--nanquim)',
+    fontFamily: 'var(--fonte-texto)',
+    fontSize: '0.96rem',
+    colorScheme: 'light' as const,
+  };
 
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '1.25rem' }}>
+  return (
+    <div
+      style={{
+        maxWidth: '380px',
+        margin: '3.25rem auto',
+        padding: '0 1.25rem 2rem',
+        fontFamily: 'var(--fonte-texto)',
+        color: 'var(--nanquim)',
+        boxSizing: 'border-box',
+      }}
+    >
+      <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
+        <img
+          src={`${import.meta.env.BASE_URL}favicon.jpg`}
+          alt=""
+          className="logo-crono"
+          style={{
+            width: 56,
+            height: 56,
+            objectFit: 'contain',
+            display: 'block',
+            margin: '0 auto 0.6rem',
+          }}
+        />
+        <h1
+          style={{
+            margin: '0 0 0.35rem 0',
+            fontFamily: 'var(--fonte-titulo)',
+            fontSize: '1.95rem',
+            fontWeight: 600,
+            letterSpacing: '-0.02em',
+            color: 'var(--nanquim)',
+          }}
+        >
+          CronoCoffee
+        </h1>
+        <p style={{ margin: 0, color: 'var(--nanquim-suave)', fontSize: '0.92rem' }}>
+          {modo === 'entrar'
+            ? 'Entre para acessar suas receitas e preparos'
+            : 'Crie sua conta na comunidade'}
+        </p>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          backgroundColor: 'var(--papel-escuro)',
+          border: '1px solid var(--borda)',
+          padding: '3px',
+          borderRadius: '10px',
+          gap: '2px',
+          marginBottom: '1.35rem',
+        }}
+      >
         <button
           type="button"
           onClick={() => trocarModo('entrar')}
           style={{
             flex: 1,
             padding: '8px',
-            borderRadius: '6px',
+            borderRadius: '7px',
+            border: 'none',
             cursor: 'pointer',
-            border: modo === 'entrar' ? '2px solid #d97706' : '1px solid #d1d5db',
-            backgroundColor: modo === 'entrar' ? '#fef3c7' : '#fff',
-            fontWeight: modo === 'entrar' ? 'bold' : 'normal',
+            fontSize: '0.88rem',
+            fontWeight: modo === 'entrar' ? 600 : 500,
+            backgroundColor: modo === 'entrar' ? 'var(--cartao)' : 'transparent',
+            color: modo === 'entrar' ? 'var(--nanquim)' : 'var(--nanquim-suave)',
+            boxShadow: modo === 'entrar' ? '0 1px 2px rgba(29, 26, 22, 0.08)' : 'none',
           }}
         >
           Entrar
@@ -99,11 +159,14 @@ export function Auth() {
           style={{
             flex: 1,
             padding: '8px',
-            borderRadius: '6px',
+            borderRadius: '7px',
+            border: 'none',
             cursor: 'pointer',
-            border: modo === 'cadastrar' ? '2px solid #d97706' : '1px solid #d1d5db',
-            backgroundColor: modo === 'cadastrar' ? '#fef3c7' : '#fff',
-            fontWeight: modo === 'cadastrar' ? 'bold' : 'normal',
+            fontSize: '0.88rem',
+            fontWeight: modo === 'cadastrar' ? 600 : 500,
+            backgroundColor: modo === 'cadastrar' ? 'var(--cartao)' : 'transparent',
+            color: modo === 'cadastrar' ? 'var(--nanquim)' : 'var(--nanquim-suave)',
+            boxShadow: modo === 'cadastrar' ? '0 1px 2px rgba(29, 26, 22, 0.08)' : 'none',
           }}
         >
           Criar conta
@@ -112,7 +175,16 @@ export function Auth() {
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {modo === 'cadastrar' && (
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.9rem' }}>
+          <label
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '5px',
+              fontSize: '0.86rem',
+              fontWeight: 500,
+              color: 'var(--nanquim-suave)',
+            }}
+          >
             Nome
             <input
               type="text"
@@ -120,12 +192,21 @@ export function Auth() {
               value={nome}
               onChange={(e) => setNome(e.target.value)}
               placeholder="Como quer ser chamado?"
-              style={{ padding: '10px', borderRadius: '6px', border: '1px solid #d1d5db' }}
+              style={estiloInput}
             />
           </label>
         )}
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.9rem' }}>
+        <label
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '5px',
+            fontSize: '0.86rem',
+            fontWeight: 500,
+            color: 'var(--nanquim-suave)',
+          }}
+        >
           E-mail
           <input
             type="email"
@@ -133,11 +214,20 @@ export function Auth() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="voce@exemplo.com"
-            style={{ padding: '10px', borderRadius: '6px', border: '1px solid #d1d5db' }}
+            style={estiloInput}
           />
         </label>
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.9rem' }}>
+        <label
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '5px',
+            fontSize: '0.86rem',
+            fontWeight: 500,
+            color: 'var(--nanquim-suave)',
+          }}
+        >
           Senha
           <input
             type="password"
@@ -146,18 +236,38 @@ export function Auth() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Mínimo de 6 caracteres"
-            style={{ padding: '10px', borderRadius: '6px', border: '1px solid #d1d5db' }}
+            style={estiloInput}
           />
         </label>
 
         {erro && (
-          <p style={{ margin: 0, color: '#b91c1c', backgroundColor: '#fef2f2', padding: '8px', borderRadius: '6px', fontSize: '0.85rem' }}>
+          <p
+            style={{
+              margin: 0,
+              color: 'var(--perigo)',
+              backgroundColor: 'var(--perigo-fundo)',
+              border: '1px solid var(--perigo-borda)',
+              padding: '9px 11px',
+              borderRadius: '8px',
+              fontSize: '0.85rem',
+            }}
+          >
             {erro}
           </p>
         )}
 
         {mensagem && (
-          <p style={{ margin: 0, color: '#15803d', backgroundColor: '#f0fdf4', padding: '8px', borderRadius: '6px', fontSize: '0.85rem' }}>
+          <p
+            style={{
+              margin: 0,
+              color: '#255c3c',
+              backgroundColor: '#edf5ef',
+              border: '1px solid #a5c7b2',
+              padding: '9px 11px',
+              borderRadius: '8px',
+              fontSize: '0.85rem',
+            }}
+          >
             {mensagem}
           </p>
         )}
@@ -166,13 +276,15 @@ export function Auth() {
           type="submit"
           disabled={carregando}
           style={{
-            padding: '10px',
-            borderRadius: '6px',
+            marginTop: '4px',
+            padding: '11px',
+            borderRadius: '8px',
             border: 'none',
-            backgroundColor: '#d97706',
-            color: '#fff',
-            fontWeight: 'bold',
-            fontSize: '1rem',
+            backgroundColor: 'var(--nanquim)',
+            color: 'var(--cartao)',
+            fontFamily: 'var(--fonte-texto)',
+            fontWeight: 600,
+            fontSize: '0.96rem',
             cursor: carregando ? 'wait' : 'pointer',
           }}
         >
