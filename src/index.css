@@ -154,8 +154,21 @@ textarea {
   animation-play-state: paused;
 }
 
+/* Tema claro (como já está) */
 .logo-crono {
   mix-blend-mode: multiply;
   filter: brightness(1.08) contrast(1.05);
   display: block;
+}
+
+/* Tema escuro automático pelo celular (ou por uma classe .tema-escuro) */
+@media (prefers-color-scheme: dark) {
+  .logo-crono {
+    mix-blend-mode: screen;
+    filter: brightness(1.08) contrast(1.05) invert(1);
+  }
+}
+
+:root {
+  color-scheme: only light;
 }
